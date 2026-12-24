@@ -7,6 +7,7 @@ import {
   nearest,
   packTray,
   pullTowards,
+  pushedBy,
   ROWS,
   slideAlong,
   trackFor,
@@ -37,7 +38,8 @@ interface Props {
   onRotate: (id: string) => void
   /** Uma peça que tem para onde ir começou a ser arrastada. */
   onDrag?: () => void
-  onSlide: (id: string, to: Point) => void
+  /** `pushed` traz a nova posição das peças empurradas. */
+  onSlide: (id: string, to: Point, pushed: Piece[]) => void
 }
 
 interface Metrics {
@@ -60,6 +62,7 @@ interface Grab {
 
 interface Drag {
   piece: Piece
+  pushed: Piece[]
   snap: Point | null
 }
 
@@ -135,7 +138,8 @@ export function Board({ blocks, mode, theme, tray, hint, onPlace, onRotate, onDr
     const before = g.snap
     if (snap && (snap.x !== before?.x || snap.y !== before?.y)) playSnap()
     g.snap = snap
-    setDrag({ piece: { ...g.piece, ...position }, snap })
+    const pushed = g.track ? pushedBy(g.track, g.piece, position) : []
+    setDrag({ piece: { ...g.piece, ...position }, pushed, snap })
   }
 
   function pickUp(event: React.PointerEvent<HTMLElement>, block: Block) {
@@ -175,7 +179,7 @@ export function Board({ blocks, mode, theme, tray, hint, onPlace, onRotate, onDr
     if (!g.moved) {
       if (!g.track) onRotate(g.piece.id)
     } else if (g.track) {
-      if (g.snap) onSlide(g.piece.id, g.snap)
+      if (g.snap) onSlide(g.piece.id, g.snap, pushedBy(g.track, g.piece, g.snap))
     } else {
       onPlace(g.piece, g.snap)
     }
@@ -200,10 +204,11 @@ export function Board({ blocks, mode, theme, tray, hint, onPlace, onRotate, onDr
     if (!arrow || g || mode !== 'play') return
     event.preventDefault()
     const to = { x: block.x + arrow[0], y: block.y + arrow[1] }
-    if (trackFor(block, blocks).nodes.some((n) => n.x === to.x && n.y === to.y)) {
+    const track = trackFor(block, blocks)
+    if (track.nodes.some((n) => n.x === to.x && n.y === to.y)) {
       playSnap()
       onDrag?.()
-      onSlide(block.id, to)
+      onSlide(block.id, to, pushedBy(track, block, to))
     }
   }
 
@@ -233,7 +238,8 @@ export function Board({ blocks, mode, theme, tray, hint, onPlace, onRotate, onDr
         {metrics &&
           blocks.map((block) => {
             const held = drag?.piece.id === block.id
-            const piece = held ? drag.piece : block
+            const pushed = drag?.pushed.find((p) => p.id === block.id)
+            const piece = held ? drag.piece : (pushed ?? block)
             const inTray = !held && !block.placed
             const { cell } = metrics
             const slot = slots[block.id]
@@ -265,7 +271,7 @@ export function Board({ blocks, mode, theme, tray, hint, onPlace, onRotate, onDr
                   scale,
                 }}
                 transition={
-                  held
+                  held || pushed
                     ? { type: 'spring', stiffness: 1600, damping: 70, mass: 0.6 }
                     : { type: 'spring', stiffness: 620, damping: 34 }
                 }

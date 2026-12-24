@@ -3,6 +3,7 @@ import {
   magnetSlot,
   matchesPattern,
   packTray,
+  pushedBy,
   slideAlong,
   trackFor,
   type Kind,
@@ -38,7 +39,14 @@ describe('tabuleiro', () => {
   it('só desliza por casas livres', () => {
     const track = trackFor(classic[6], classic)
     expect(track.nodes).toHaveLength(3)
-    expect(trackFor(classic[1], classic).nodes).toHaveLength(1)
+    // A principal só desce empurrando a dupla e as duas pequenas abaixo dela.
+    const down = trackFor(classic[1], classic)
+    expect(down.nodes).toEqual([{ x: 1, y: 0 }, { x: 1, y: 1 }])
+    expect(pushedBy(down, classic[1], { x: 1, y: 1 }).map((p) => [p.id, p.x, p.y])).toEqual([
+      ['f', 1, 4],
+      ['g', 2, 4],
+      ['d', 1, 3],
+    ])
     // Puxar para cima, contra a peça horizontal, não move nada.
     expect(slideAlong(track, { x: 1, y: 0 })).toEqual({ x: 1, y: 3 })
     expect(slideAlong(track, { x: 1, y: 9 })).toEqual({ x: 1, y: 4 })
@@ -70,5 +78,31 @@ describe('tabuleiro', () => {
         expect(packTray(set, 4).rows).toBeLessThanOrEqual(6)
       }
     }
+  })
+})
+
+describe('empurrar', () => {
+  // Um corredor na linha 2, como no jogo: sem espaço para dar a volta.
+  const walls = [piece('w1', 'domino', 0, 0, 4, 2), piece('w2', 'domino', 0, 3, 4, 2)]
+  const at = (pieces: Piece[]) => pieces.map((p) => [p.id, p.x, p.y])
+
+  it('leva a peça ao lado até acabar o espaço', () => {
+    const row = [...walls, piece('a', 'small', 0, 2), piece('b', 'small', 1, 2)]
+    const track = trackFor(row[2], row)
+    expect(track.nodes).toContainEqual({ x: 2, y: 2 })
+    expect(track.nodes).not.toContainEqual({ x: 3, y: 2 })
+    expect(at(pushedBy(track, row[2], { x: 1.5, y: 2 }))).toEqual([['b', 2.5, 2]])
+  })
+
+  it('só começa a empurrar quando encosta', () => {
+    const row = [...walls, piece('a', 'small', 0, 2), piece('b', 'small', 2, 2)]
+    const track = trackFor(row[2], row)
+    expect(pushedBy(track, row[2], { x: 1, y: 2 })).toEqual([])
+    expect(at(pushedBy(track, row[2], { x: 2, y: 2 }))).toEqual([['b', 3, 2]])
+  })
+
+  it('não empurra contra a parede', () => {
+    const row = [...walls, piece('a', 'small', 2, 2), piece('b', 'small', 3, 2)]
+    expect(trackFor(row[2], row).nodes).not.toContainEqual({ x: 3, y: 2 })
   })
 })

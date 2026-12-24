@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { CODE_LENGTH, MAX_NAME, type RoomView, type RoundResult, type RunResult } from '../duel/room'
 import { useBump, type BumpState } from '../duel/useBump'
 import { lastRoom, useDuel } from '../duel/useDuel'
-import type { Point } from '../game/board'
+import type { Piece, Point } from '../game/board'
 import { toBoard, usePlay } from '../game/usePlay'
 import type { Settings } from '../settings'
 import { playDraw, playLoss, playWin } from '../sound'
@@ -242,8 +242,8 @@ function Match({ duel, room, theme, nav }: { duel: DuelApi; room: RoomView; them
   const ready = status === 'idle' && !room.finished && !waiting && duel.pieces !== null
   const restart = () => reset(toBoard(duel.pieces!))
 
-  function handleSlide(id: string, to: Point) {
-    const total = slide(id, to)
+  function handleSlide(id: string, to: Point, pushed: Piece[]) {
+    const total = slide(id, to, pushed)
     if (total === null) return
     duel.finish(total)
     if (opponent?.status !== 'done') playWin()

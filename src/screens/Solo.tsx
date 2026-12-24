@@ -86,8 +86,8 @@ export function Solo({ settings, updateSettings, nav }: Props) {
     placeBlock(turned, spot || null)
   }
 
-  function handleSlide(id: string, to: Point) {
-    if (slide(id, to) === null) return
+  function handleSlide(id: string, to: Point, pushed: Piece[]) {
+    if (slide(id, to, pushed) === null) return
     setPhase('won')
     updateSettings({ solved: solved + 1 })
     playWin()

@@ -43,30 +43,100 @@ export const matchesPattern = (placed: Piece[], pattern: Piece[]) =>
   placed.length === pattern.length &&
   pattern.every((slot) => placed.some((p) => samePlace(p, slot)))
 
+/** Peças que vão junto quando a da mão avança em linha reta. */
+interface Push {
+  direction: Point
+  /** `gap`: quantas casas a da mão anda até encostar nesta. */
+  followers: { piece: Piece; gap: number }[]
+}
+
 export interface Track {
   nodes: Point[]
   edges: [Point, Point][]
+  pushes: Push[]
 }
 
-/** Todas as posições que a peça alcança deslizando, e os trechos entre elas. */
+const DIRECTIONS: Point[] = [
+  { x: 1, y: 0 },
+  { x: -1, y: 0 },
+  { x: 0, y: 1 },
+  { x: 0, y: -1 },
+]
+
+const shift = <T extends Point>(piece: T, { x, y }: Point, by: number): T => ({
+  ...piece,
+  x: piece.x + x * by,
+  y: piece.y + y * by,
+})
+
+/** Todas as posições que a peça alcança deslizando ou empurrando, e os trechos entre elas. */
 export function trackFor(piece: Piece, pieces: Piece[]): Track {
   const others = pieces.filter((p) => p.id !== piece.id)
   const nodes: Point[] = [{ x: piece.x, y: piece.y }]
   const edges: [Point, Point][] = []
   for (const node of nodes) {
-    for (const [dx, dy] of [
-      [1, 0],
-      [-1, 0],
-      [0, 1],
-      [0, -1],
-    ]) {
-      const next = { x: node.x + dx, y: node.y + dy }
+    for (const direction of DIRECTIONS) {
+      const next = shift(node, direction, 1)
       if (!fits({ ...next, w: piece.w, h: piece.h }, others)) continue
       edges.push([node, next])
       if (!nodes.some((n) => n.x === next.x && n.y === next.y)) nodes.push(next)
     }
   }
-  return { nodes, edges }
+
+  // Com só duas casas livres, uma casa alcançada empurrando nunca é alcançada dando a volta.
+  const pushes: Push[] = []
+  for (const direction of DIRECTIONS) {
+    let followers: Push['followers'] = []
+    for (let step = 1; ; step++) {
+      const next = advance(piece, others, followers, direction, step)
+      if (!next) break
+      followers = next
+      if (!followers.length) continue
+      const { x, y } = piece
+      const node = shift({ x, y }, direction, step)
+      nodes.push(node)
+      edges.push([shift({ x, y }, direction, step - 1), node])
+    }
+    if (followers.length) pushes.push({ direction, followers })
+  }
+  return { nodes, edges, pushes }
+}
+
+/** Quem vai junto se a peça avançar `step` casas, ou `null` se não houver espaço. */
+function advance(
+  piece: Piece,
+  others: Piece[],
+  before: Push['followers'],
+  direction: Point,
+  step: number,
+): Push['followers'] | null {
+  const followers = [...before]
+  const moved = [shift(piece, direction, step), ...followers.map((f) => shift(f.piece, direction, step - f.gap))]
+  // A lista cresce durante a volta: cada peça empurrada pode encostar em outra.
+  for (const rect of moved) {
+    if (!fits(rect, [])) return null
+    for (const other of others) {
+      if (followers.some((f) => f.piece.id === other.id) || !overlaps(rect, other)) continue
+      followers.push({ piece: other, gap: step - 1 })
+      moved.push(shift(other, direction, 1))
+    }
+  }
+  return followers
+}
+
+/** Onde estão as peças empurradas quando a da mão chega a `position`, da mais à frente para a mais atrás. */
+export function pushedBy({ pushes }: Track, piece: Piece, position: Point): Piece[] {
+  const dx = position.x - piece.x
+  const dy = position.y - piece.y
+  for (const { direction: d, followers } of pushes) {
+    const ahead = dx * d.x + dy * d.y
+    if (ahead <= 0 || Math.abs(dx * d.y) + Math.abs(dy * d.x) > 0.001) continue
+    return followers
+      .filter((f) => ahead > f.gap)
+      .map((f) => shift(f.piece, d, ahead - f.gap))
+      .sort((a, b) => (b.x - a.x) * d.x + (b.y - a.y) * d.y)
+  }
+  return []
 }
 
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)

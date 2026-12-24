@@ -6,7 +6,7 @@ Quebra-cabeça de deslizar peças, inspirado nos consoles magnéticos de Klotski
 
 1. O visor mostra uma fase sorteada. Arraste as peças da bandeja e monte o mesmo padrão no tabuleiro. Elas se encaixam como ímãs. Toque numa peça dupla para girá-la, ou aperte `R` com ela na mão.
 2. Com o padrão completo, a fase está valendo: o relógio começa quando você arrastar a primeira peça.
-3. Deslize as peças pelas duas casas livres até a peça principal cobrir a área tracejada, embaixo no centro. Com uma peça em foco, as setas do teclado também a movem.
+3. Deslize as peças pelas duas casas livres até a peça principal cobrir a área tracejada, embaixo no centro. Arrastar uma peça contra outra empurra as duas, se houver espaço depois; cada peça que anda conta um movimento. Com uma peça em foco, as setas do teclado também a movem.
 
 Em **Personalizar** há temas prontos, e dá para mudar cores, ícones (inclusive emoji) e o texto das peças. As escolhas ficam salvas no navegador.
 
