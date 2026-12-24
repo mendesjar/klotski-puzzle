@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import type { PlayerView, RoomView, RunResult } from '../duel/types'
+import { CODE_LENGTH, MAX_NAME, type RoomView, type RunResult } from '../duel/room'
 import { lastRoom, useDuel } from '../duel/useDuel'
 import type { Point } from '../game/board'
 import { toBoard, usePlay } from '../game/usePlay'
@@ -31,8 +31,8 @@ export function Duel({ settings, updateSettings, nav, initialCode }: Props) {
     return (
       <Lobby duel={duel} settings={settings} updateSettings={updateSettings} nav={nav} initialCode={initialCode} />
     )
-  // Uma nova chave zera tabuleiro e relógio ao começar e a cada rodada.
-  const started = room.players[room.you].status !== 'idle'
+  // Uma nova chave zera tabuleiro e relógio quando a fase aparece e a cada rodada.
+  const started = duel.pieces !== null
   return <Match key={`${room.code}-${room.round}-${started}`} duel={duel} room={room} theme={settings.theme} nav={nav} />
 }
 
@@ -40,13 +40,13 @@ function Lobby({ duel, settings, updateSettings, nav, initialCode }: Props & { d
   const [code, setCode] = useState(initialCode ?? '')
   const [previous] = useState(lastRoom)
   const { name, difficulty } = settings
-  const blocked = duel.busy || !name.trim()
+  const blocked = !name.trim()
 
   return (
     <Layout
       nav={nav}
       title="Duelo"
-      screen={<span className="m-auto text-center leading-tight">{duel.seat ? 'Entrando…' : 'Duelo de dois'}</span>}
+      screen={<span className="m-auto text-center leading-tight">Duelo de dois</span>}
       pad={{
         up: { label: 'Sem função aqui' },
         down: { label: 'Sem função aqui' },
@@ -74,7 +74,7 @@ function Lobby({ duel, settings, updateSettings, nav, initialCode }: Props & { d
         Seu nome
         <input
           value={name}
-          maxLength={16}
+          maxLength={MAX_NAME}
           autoComplete="nickname"
           onChange={(e) => updateSettings({ name: e.target.value })}
           className="field min-w-0 flex-1"
@@ -91,13 +91,13 @@ function Lobby({ duel, settings, updateSettings, nav, initialCode }: Props & { d
           aria-label="Código da sala"
           placeholder="Código"
           value={code}
-          maxLength={4}
+          maxLength={CODE_LENGTH}
           autoCapitalize="characters"
           autoComplete="off"
           onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
           className="field min-w-0 flex-1"
         />
-        <button className={`action flex-1 ${code ? 'action-primary' : ''}`} disabled={blocked || code.length !== 4}>
+        <button className={`action flex-1 ${code ? 'action-primary' : ''}`} disabled={blocked || code.length !== CODE_LENGTH}>
           Entrar na sala
         </button>
       </form>
@@ -123,30 +123,26 @@ function Lobby({ duel, settings, updateSettings, nav, initialCode }: Props & { d
 }
 
 function Match({ duel, room, theme, nav }: { duel: DuelApi; room: RoomView; theme: Theme; nav: ReactNode }) {
-  const { blocks, moves, reset, slide, undo } = usePlay(room.stage ? toBoard(room.stage.pieces) : [])
-  const [startedAt] = useState(() => Date.now() - (room.stage?.elapsed ?? 0))
-  const [solved, setSolved] = useState(false)
-  const [nextDifficulty, setNextDifficulty] = useState(room.difficulty)
-  const status = room.players[room.you].status
-  const playing = status === 'playing' && !solved
-  const seconds = useClock(startedAt, playing)
-  const opponent = room.players[1 - room.you] as PlayerView | undefined
+  const { blocks, moves, reset, slide, undo } = usePlay(duel.pieces ? toBoard(duel.pieces) : [])
+  const { status } = room.players[room.you]!
+  const opponent = room.players[1 - room.you]
+  const playing = status === 'playing' && duel.pieces !== null
+  const seconds = useClock(room.startedAt ?? 0, playing)
   const winner = room.finished ? room.results.at(-1)!.winner : undefined
 
-  const next = duel.busy ? undefined : () => duel.next(room.round, nextDifficulty)
+  const next = duel.next
   const start = duel.busy ? undefined : duel.start
-  const restart = () => reset(toBoard(room.stage!.pieces))
+  const restart = () => reset(toBoard(duel.pieces!))
 
   function handleSlide(id: string, to: Point) {
-    const solution = slide(id, to)
-    if (!solution) return
-    setSolved(true)
+    const total = slide(id, to)
+    if (total === null) return
+    duel.finish(total)
     playWin()
-    void duel.finish(room.round, solution)
   }
 
   function giveUp() {
-    if (window.confirm('Desistir desta rodada? Ela conta como derrota.')) void duel.giveUp(room.round)
+    if (window.confirm('Desistir desta rodada? Ela conta como derrota.')) duel.giveUp()
   }
 
   let screen: ReactNode
@@ -155,8 +151,10 @@ function Match({ duel, room, theme, nav }: { duel: DuelApi; room: RoomView; them
     const [headline, detail] =
       status === 'idle'
         ? [`Rodada ${room.round}`, 'Aperte ○']
-        : winner === undefined
-          ? [room.yourRun?.ms === null ? 'Desistiu' : 'Terminou!', status === 'done' ? 'Aguarde' : 'Enviando…']
+        : status === 'playing'
+          ? ['Voltando', 'Aguarde']
+          : winner === undefined
+          ? [room.yourRun?.ms === null ? 'Desistiu' : 'Terminou!', 'Aguarde']
           : [winner === null ? 'Empate' : winner === room.you ? 'Vitória!' : 'Derrota', 'Aperte ○']
     screen = (
       <div className="m-auto space-y-3 text-center">
@@ -190,7 +188,7 @@ function Match({ duel, room, theme, nav }: { duel: DuelApi; room: RoomView; them
         onSlide: handleSlide,
       }}
     >
-      <Scoreboard room={room} />
+      <Scoreboard room={room} connected={duel.connected} />
 
       {status === 'idle' && (
         <>
@@ -198,7 +196,7 @@ function Match({ duel, room, theme, nav }: { duel: DuelApi; room: RoomView; them
             <strong>Rodada {room.round}.</strong> A fase aparece quando você começar, e o relógio só para quando
             resolver.
           </p>
-          {!opponent && <Invite code={room.code} />}
+          {!opponent && room.you === 0 && <Invite code={room.code} />}
           <button type="button" className="action action-primary" disabled={!start} onClick={start}>
             Começar
           </button>
@@ -217,21 +215,20 @@ function Match({ duel, room, theme, nav }: { duel: DuelApi; room: RoomView; them
             <button type="button" className="action" onClick={restart}>
               Reiniciar
             </button>
-            <button type="button" className="action" disabled={duel.busy} onClick={giveUp}>
+            <button type="button" className="action" onClick={giveUp}>
               Desistir
             </button>
           </div>
         </>
       )}
 
-      {!playing && status !== 'idle' && !room.finished && (
+      {room.yourRun && !room.finished && (
         <>
           <p className="text-sm lg:text-base">
-            {!room.yourRun
-              ? 'Enviando seu tempo…'
-              : `${describeRun(room.yourRun)} O vencedor sai quando ${opponent?.name ?? 'seu adversário'} terminar.`}
+            {describeRun(room.yourRun)} O vencedor sai quando {opponent?.name ?? 'seu adversário'} terminar e os dois
+            estiverem com a sala aberta.
           </p>
-          {!opponent && <Invite code={room.code} />}
+          {!opponent && room.you === 0 && <Invite code={room.code} />}
         </>
       )}
 
@@ -242,19 +239,15 @@ function Match({ duel, room, theme, nav }: { duel: DuelApi; room: RoomView; them
               ? 'Empate'
               : winner === room.you
                 ? 'Você venceu a rodada'
-                : `${room.players[winner].name} venceu a rodada`}
+                : `${opponent!.name} venceu a rodada`}
           </h2>
-          <div className="flex gap-2 *:flex-1">
-            <DifficultySelect value={nextDifficulty} onChange={setNextDifficulty} />
-            <button type="button" className="action action-primary" disabled={!next} onClick={next}>
-              Próxima rodada
-            </button>
-          </div>
+          <button type="button" className="action action-primary" onClick={next}>
+            Próxima rodada
+          </button>
         </>
       )}
 
       {!playing && room.results.length > 0 && <Rounds room={room} />}
-      <Notice text={duel.error} />
     </Layout>
   )
 }
@@ -264,21 +257,21 @@ const describeRun = ({ ms, moves }: RunResult) =>
 
 const STATUS = { idle: 'Vai jogar', playing: 'Jogando', done: 'Terminou' }
 
-function Scoreboard({ room }: { room: RoomView }) {
-  const seats = [room.players[0], room.players[1] as PlayerView | undefined]
+function Scoreboard({ room, connected }: { room: RoomView; connected: boolean }) {
   return (
     <section aria-label="Placar" className="grid grid-cols-2 gap-2">
-      {seats.map((player, seat) => (
+      {room.players.map((player, seat) => (
         <div
           key={seat}
           data-testid={`score-${seat}`}
           className="flex items-center justify-between gap-2 rounded-2xl bg-(--shell-ink)/8 px-3 py-1.5 lg:py-3"
         >
           <div className="min-w-0">
-            <div className="truncate font-bold">{player?.name ?? 'Vaga livre'}</div>
+            <div className="truncate font-bold">{player?.name ?? 'Adversário'}</div>
             <div className="truncate text-xs opacity-75 lg:text-sm">
               {seat === room.you && 'Você · '}
-              {player ? STATUS[player.status] : 'Esperando'}
+              {player ? STATUS[player.status] : seat === 0 ? 'Ausente' : 'Ainda não entrou'}
+              {player && seat !== room.you && !connected && ' · Ausente'}
             </div>
           </div>
           <div className="text-3xl leading-none font-bold tabular-nums lg:text-5xl">{player?.score ?? 0}</div>
@@ -296,7 +289,7 @@ function Rounds({ room }: { room: RoomView }) {
           <tr>
             <th>Rodada</th>
             {room.players.map((p, seat) => (
-              <th key={seat}>{p.name}</th>
+              <th key={seat}>{p?.name}</th>
             ))}
           </tr>
         </thead>

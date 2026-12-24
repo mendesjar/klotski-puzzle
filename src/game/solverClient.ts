@@ -19,7 +19,7 @@ function ask<T>(request: Request) {
   })
 }
 
-export const generateStage = (difficulty: Difficulty) =>
-  ask<Stage>({ type: 'generate', difficulty })
+export const generateStage = (difficulty: Difficulty, seed?: string) =>
+  ask<Stage>({ type: 'generate', difficulty, seed })
 
 export const findHint = (pieces: Piece[]) => ask<Hint | null>({ type: 'solve', pieces })

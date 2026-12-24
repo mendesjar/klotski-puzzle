@@ -14,29 +14,33 @@ Em **Personalizar** há temas prontos, e dá para mudar cores, ícones (inclusiv
 
 Em **Duelo**, crie uma sala e mande o link. Os dois resolvem a mesma fase, cada um na sua hora, e a rodada fecha quando ambos terminam: vence o menor tempo e o placar da sala soma um ponto.
 
-- A fase só aparece ao apertar **Começar**, já montada. O relógio é do servidor: recarregar a página ou reiniciar as peças não zera o tempo.
+- A fase só aparece ao apertar **Começar**, já montada. Recarregar a página ou reiniciar as peças não zera o tempo.
 - Não há dicas. Desistir dá a rodada ao adversário.
-- O navegador guarda seu lugar na sala. Para testar os dois jogadores no mesmo computador, abra o segundo em uma janela anônima.
+- A dificuldade é escolhida ao criar a sala e vale para todas as rodadas.
+- O navegador guarda a sala. Para testar os dois jogadores no mesmo computador, abra o segundo em uma janela anônima.
 
-As salas ficam na memória do servidor: somem quando ele reinicia ou após 24 horas sem uso. Por isso o duelo precisa de **um** processo Node sempre ligado e não funciona em hospedagem estática ou serverless.
+Não há servidor próprio: os navegadores se conectam direto (WebRTC), e o servidor público do [PeerJS](https://peerjs.com) só os apresenta. A fase sai do código da sala, então dá para jogar com o outro ausente; os tempos são trocados quando os dois estão com a sala aberta. Cada navegador mede o próprio tempo, então é um duelo entre amigos, sem proteção contra trapaça.
+
+## Publicar
+
+O build é estático: qualquer hospedagem de arquivos serve. Na Vercel, basta importar o repositório; ela reconhece o Vite sozinha.
 
 ## Comandos
 
 | Comando | O que faz |
 | --- | --- |
-| `npm run dev` | Servidor de desenvolvimento, já com os duelos. Com `-- --host`, abre para a rede local |
+| `npm run dev` | Servidor de desenvolvimento |
 | `npm run build` | Checagem de tipos e build de produção |
-| `npm start` | Servidor de produção (depois do build). Porta em `PORT`, padrão 3000 |
-| `npm test` | Testes das regras, do resolvedor e das salas |
+| `npm test` | Testes das regras, do resolvedor e do duelo |
 | `npm run lint` | ESLint |
 
 ## Código
 
 - `src/game/board.ts`: regras, colisão e encaixe magnético.
 - `src/game/solver.ts`: sorteio de fases (sempre com solução), mínimo de movimentos e dicas. Roda num Web Worker.
-- `server/rooms.ts`: salas, relógio, conferência da solução e placar dos duelos.
+- `src/duel/room.ts`: rodadas, tempos e placar do duelo. `link.ts` cuida da conexão.
 - `src/screens/`: telas Solo e Duelo.
 - `src/theme.ts`: temas prontos. Para criar outro, acrescente um item a `THEMES`.
 - `src/ui/pixelIcons.ts`: ícones 8x8.
 
-Requer Node 22.18 ou mais novo. O TypeScript está na 6.0 porque o `typescript-eslint` ainda não aceita a 7.
+O TypeScript está na 6.0 porque o `typescript-eslint` ainda não aceita a 7.

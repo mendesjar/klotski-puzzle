@@ -1,8 +1,13 @@
 import { useCallback, useState } from 'react'
-import type { Move } from '../duel/types'
 import { playSnap } from '../sound'
 import type { Block } from '../ui/Board'
 import { isSolved, type Piece, type Point } from './board'
+
+interface Move {
+  id: string
+  from: Point
+  to: Point
+}
 
 export const toBoard = (pieces: Piece[]): Block[] => pieces.map((p) => ({ ...p, placed: true }))
 
@@ -16,8 +21,8 @@ export function usePlay(initial: Block[] = []) {
     setMoves([])
   }, [])
 
-  /** Desliza a peça. Devolve todos os movimentos se isso resolver a fase. */
-  function slide(id: string, to: Point): Move[] | null {
+  /** Desliza a peça. Se isso resolver a fase, devolve o total de movimentos. */
+  function slide(id: string, to: Point): number | null {
     const block = blocks.find((b) => b.id === id)!
     if (block.x === to.x && block.y === to.y) return null
     const next = blocks.map((b) => (b.id === id ? { ...b, ...to } : b))
@@ -29,7 +34,7 @@ export function usePlay(initial: Block[] = []) {
     if (from.x !== to.x || from.y !== to.y) nextMoves.push({ id, from, to })
     setBlocks(next)
     setMoves(nextMoves)
-    return isSolved(next) ? nextMoves : null
+    return isSolved(next) ? nextMoves.length : null
   }
 
   function undo() {

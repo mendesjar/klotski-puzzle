@@ -1,4 +1,4 @@
-import { COLS, GOAL, ROWS, type Piece, type Point } from './board.ts'
+import { COLS, GOAL, ROWS, type Piece, type Point } from './board'
 
 export type Difficulty = 'easy' | 'medium' | 'hard'
 
@@ -204,10 +204,22 @@ function explore(start: Grid) {
   return { grids, depth }
 }
 
-const randomInt = (max: number) => Math.floor(Math.random() * max)
+/** Sorteio reproduzível: a mesma semente dá sempre a mesma sequência. */
+function seededRandom(seed: string) {
+  let state = 2166136261
+  for (const char of seed) state = Math.imul(state ^ char.charCodeAt(0), 16777619)
+  return () => {
+    state = (state + 0x6d2b79f5) | 0
+    let t = Math.imul(state ^ (state >>> 15), 1 | state)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32
+  }
+}
+
+type RandomInt = (max: number) => number
 
 /** Tabuleiro sorteado, já resolvido, com exatamente duas casas livres. */
-function randomSolvedGrid() {
+function randomSolvedGrid(randomInt: RandomInt) {
   const grid = new Uint8Array(CELLS)
   paint(grid, GOAL_CELL, HERO)
   const dominoes = 3 + randomInt(3)
@@ -229,11 +241,14 @@ function randomSolvedGrid() {
  * Sorteia peças numa posição já resolvida, explora tudo que se alcança a partir
  * dela e escolhe um embaralhamento na faixa pedida. Como os movimentos são
  * reversíveis, toda fase gerada tem solução e `minMoves` é exato.
+ * Com `seed`, o resultado é sempre o mesmo.
  */
-export function generate(difficulty: Difficulty): Stage {
+export function generate(difficulty: Difficulty, seed?: string): Stage {
+  const random = seed === undefined ? Math.random : seededRandom(seed)
+  const randomInt: RandomInt = (max) => Math.floor(random() * max)
   const [min, max] = RANGES[difficulty]
   for (;;) {
-    const seed = randomSolvedGrid()
+    const seed = randomSolvedGrid(randomInt)
     if (!seed) continue
     const { grids, depth } = explore(seed)
     const options = [...depth.keys()].filter((i) => depth[i] >= min && depth[i] <= max)

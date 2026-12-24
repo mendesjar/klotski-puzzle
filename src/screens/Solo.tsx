@@ -82,7 +82,7 @@ export function Solo({ settings, updateSettings, nav }: Props) {
   }
 
   function handleSlide(id: string, to: Point) {
-    if (!slide(id, to)) return
+    if (slide(id, to) === null) return
     setPhase('won')
     updateSettings({ solved: solved + 1 })
     playWin()

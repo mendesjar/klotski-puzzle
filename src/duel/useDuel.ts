@@ -1,37 +1,27 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import type { Piece } from '../game/board'
 import type { Difficulty } from '../game/solver'
-import type { Move, RoomView, Seat } from './types'
+import { generateStage } from '../game/solverClient'
+import { openLink } from './link'
+import {
+  createCode,
+  difficultyOf,
+  endRun,
+  isCode,
+  nextRound,
+  parseSync,
+  seedOf,
+  startRun,
+  syncOf,
+  viewOf,
+  type Role,
+  type Room,
+} from './room'
 
-const POLL_INTERVAL = 2000
-const RETRY_INTERVAL = 1500
-const LAST_ROOM = 'klotski:duel:last'
-const seatKey = (code: string) => `klotski:duel:${code}`
+const LAST_ROOM = 'klotski:room:last'
+const roomKey = (code: string) => `klotski:room:${code}`
 
-/** O servidor respondeu recusando. Falhas de rede chegam como TypeError. */
-class Refused extends Error {
-  readonly status: number
-  constructor(status: number, message: string) {
-    super(message)
-    this.status = status
-  }
-}
-
-async function request<T>(path: string, options: { token?: string; body?: object } = {}): Promise<T> {
-  const response = await fetch(`/api/duel${path}`, {
-    method: options.body ? 'POST' : 'GET',
-    headers: options.token ? { Authorization: `Bearer ${options.token}` } : {},
-    body: options.body && JSON.stringify(options.body),
-  })
-  const payload = await response.json().catch(() => null)
-  if (!response.ok || !payload)
-    throw new Refused(response.status, payload?.error ?? 'O servidor de duelos não respondeu.')
-  return payload
-}
-
-const messageOf = (error: unknown) =>
-  error instanceof Refused ? error.message : 'Sem conexão com o servidor. Tentando de novo…'
-
-/* O assento fica no navegador para o jogador poder fechar a página e voltar depois. */
+/* A sala fica no navegador para o jogador poder fechar a página e voltar depois. */
 function storage<T>(access: (s: Storage) => T): T | null {
   try {
     return access(localStorage)
@@ -40,129 +30,143 @@ function storage<T>(access: (s: Storage) => T): T | null {
   }
 }
 
-function savedSeat(code: string | null): Seat | null {
-  const token = code && storage((s) => s.getItem(seatKey(code)))
-  return token ? { code, token } : null
+function savedRoom(code: string | null): Room | null {
+  const text = code && storage((s) => s.getItem(roomKey(code)))
+  try {
+    return text ? (JSON.parse(text) as Room) : null
+  } catch {
+    return null
+  }
 }
 
 export const lastRoom = () => {
   const code = storage((s) => s.getItem(LAST_ROOM))
-  return savedSeat(code) && code
+  return savedRoom(code) && code
 }
 
 const showInUrl = (code: string | null) =>
   history.replaceState(null, '', code ? `?sala=${code}` : location.pathname)
 
+const generate = (code: string, round: number) =>
+  generateStage(difficultyOf(code), seedOf(code, round))
+
 export function useDuel(initialCode: string | null) {
-  const [seat, setSeat] = useState(() => savedSeat(initialCode))
-  const [room, setRoom] = useState<RoomView | null>(null)
+  const [room, setRoom] = useState(() => savedRoom(initialCode))
+  const [stage, setStage] = useState<{ key: string; pieces: Piece[] } | null>(null)
+  const [connected, setConnected] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const latest = useRef(room)
+  const link = useRef<ReturnType<typeof openLink> | null>(null)
 
-  /** Guarda a visão mais nova; uma consulta lenta não desfaz uma ação recente. */
-  const accept = useCallback((view: RoomView) => {
-    setError(null)
-    setRoom((current) =>
-      current?.code === view.code && current.version > view.version ? current : view,
-    )
-  }, [])
-
-  const fail = useCallback((reason: unknown, code?: string) => {
-    setError(messageOf(reason))
-    if (code && reason instanceof Refused && (reason.status === 404 || reason.status === 403)) {
-      storage((s) => s.removeItem(seatKey(code)))
-      showInUrl(null)
-      setSeat(null)
-      setRoom(null)
-    }
-  }, [])
+  const code = room?.code
+  const role = room?.role
+  const stageKey = room && seedOf(room.code, room.round)
+  const started = room !== null && room.runs.length >= room.round
 
   useEffect(() => {
-    if (!seat) return
-    let active = true
-    const poll = () => {
-      if (document.hidden) return
-      request<RoomView>(`/${seat.code}`, { token: seat.token }).then(
-        (view) => active && accept(view),
-        (reason) => active && fail(reason, seat.code),
-      )
+    latest.current = room
+    if (!room) return
+    storage((s) => {
+      s.setItem(roomKey(room.code), JSON.stringify(room))
+      s.setItem(LAST_ROOM, room.code)
+    })
+  }, [room])
+
+  useEffect(() => {
+    if (!code || !role) return
+    const current = openLink(code, role, {
+      outgoing: () => syncOf(latest.current!),
+      receive(data) {
+        const sync = parseSync(data)
+        const rival = latest.current?.rival
+        // O primeiro a entrar fica com a vaga; os demais são recusados.
+        if (!sync || (rival && rival.id !== sync.id)) return false
+        if (JSON.stringify(rival) !== JSON.stringify(sync))
+          setRoom((r) => (r?.code === code ? { ...r, rival: sync } : r))
+        return true
+      },
+      onStatus: setConnected,
+      onFull() {
+        storage((s) => s.removeItem(roomKey(code)))
+        showInUrl(null)
+        setRoom(null)
+        setError('Esta sala já tem dois jogadores.')
+      },
+    })
+    link.current = current
+    return () => {
+      link.current = null
+      current.close()
+      setConnected(false)
     }
-    poll()
-    const timer = setInterval(poll, POLL_INTERVAL)
-    document.addEventListener('visibilitychange', poll)
+  }, [code, role])
+
+  // Só as próprias partidas interessam ao outro lado.
+  const runs = room?.runs
+  useEffect(() => link.current?.announce(), [runs])
+
+  // Ao voltar para uma partida em andamento, refaz a fase a partir da semente.
+  const round = room?.round
+  useEffect(() => {
+    if (!code || !round || !started || stage?.key === stageKey) return
+    let active = true
+    void generate(code, round).then(
+      ({ pieces }) => active && setStage({ key: seedOf(code, round), pieces }),
+    )
     return () => {
       active = false
-      clearInterval(timer)
-      document.removeEventListener('visibilitychange', poll)
     }
-  }, [seat, accept, fail])
+  }, [code, round, started, stage, stageKey])
 
-  async function enter(path: string, body: object) {
-    setBusy(true)
-    try {
-      const entry = await request<{ token: string; room: RoomView }>(path, { body })
-      const { code } = entry.room
-      storage((s) => {
-        s.setItem(seatKey(code), entry.token)
-        s.setItem(LAST_ROOM, code)
-      })
-      showInUrl(code)
-      accept(entry.room)
-      setSeat({ code, token: entry.token })
-    } catch (reason) {
-      fail(reason)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function act(action: string, body: object = {}) {
-    if (!seat) return
-    setBusy(true)
-    try {
-      accept(await request<RoomView>(`/${seat.code}/${action}`, { token: seat.token, body }))
-    } catch (reason) {
-      fail(reason, seat.code)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  function resume(code: string) {
-    showInUrl(code)
+  function open(next: Room) {
+    showInUrl(next.code)
     setError(null)
-    setSeat(savedSeat(code))
+    setRoom(next)
   }
 
-  /** A vitória não pode se perder numa queda de rede: insiste até o servidor responder. */
-  async function finish(round: number, moves: Move[]) {
-    if (!seat) return
-    for (;;) {
-      try {
-        const body = { round, moves }
-        return accept(await request<RoomView>(`/${seat.code}/finish`, { token: seat.token, body }))
-      } catch (reason) {
-        fail(reason, seat.code)
-        if (reason instanceof Refused && reason.status < 500) return
-        await new Promise((resolve) => setTimeout(resolve, RETRY_INTERVAL))
-      }
-    }
+  const enter = (newCode: string, newRole: Role, name: string) =>
+    open({
+      code: newCode,
+      role: newRole,
+      id: Array.from(crypto.getRandomValues(new Uint32Array(3)), (n) => n.toString(36)).join(''),
+      name: name.trim(),
+      round: 1,
+      runs: [],
+      rival: null,
+    })
+
+  function resume(savedCode: string) {
+    const saved = savedRoom(savedCode)
+    if (saved) open(saved)
+  }
+
+  /** O relógio só dispara com a fase pronta, para o sorteio não custar tempo. */
+  async function start() {
+    if (!room) return
+    setBusy(true)
+    const { pieces } = await generate(room.code, room.round)
+    setStage({ key: seedOf(room.code, room.round), pieces })
+    setRoom((r) => r && startRun(r, Date.now()))
+    setBusy(false)
   }
 
   return {
-    seat,
-    room,
+    room: room && viewOf(room),
+    pieces: started && stage?.key === stageKey ? stage!.pieces : null,
+    connected,
     error,
     busy,
     resume,
-    finish,
-    create: (name: string, difficulty: Difficulty) => enter('', { name, difficulty }),
-    join(code: string, name: string) {
-      const saved = savedSeat(code)
-      return saved ? resume(code) : void enter(`/${encodeURIComponent(code)}/join`, { name })
+    start,
+    create: (name: string, difficulty: Difficulty) => enter(createCode(difficulty), 'host', name),
+    join(newCode: string, name: string) {
+      if (!isCode(newCode)) setError('Código inválido. Confira com quem criou a sala.')
+      else if (savedRoom(newCode)) resume(newCode)
+      else enter(newCode, 'guest', name)
     },
-    start: () => act('start'),
-    giveUp: (round: number) => act('give-up', { round }),
-    next: (round: number, difficulty: Difficulty) => act('next', { round, difficulty }),
+    finish: (moves: number) => setRoom((r) => r && endRun(r, Date.now(), moves)),
+    giveUp: () => setRoom((r) => r && endRun(r, Date.now(), null)),
+    next: () => setRoom((r) => r && nextRound(r)),
   }
 }
