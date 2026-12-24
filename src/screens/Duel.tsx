@@ -324,29 +324,28 @@ function Rounds({ room }: { room: RoomView }) {
 
 function Invite({ code }: { code: string }) {
   const [copied, setCopied] = useState(false)
-  const link = `${location.origin}${location.pathname}?sala=${code}`
 
-  async function copy(field: HTMLInputElement) {
-    field.select()
+  async function copy() {
     try {
-      await navigator.clipboard.writeText(link)
+      await navigator.clipboard.writeText(`${location.origin}${location.pathname}?sala=${code}`)
       setCopied(true)
     } catch {
-      // Sem acesso à área de transferência (ex.: http na rede local): o link fica selecionado.
+      // Sem acesso à área de transferência: o código na tela basta para entrar.
     }
   }
 
   return (
-    <form
-      className="flex gap-2"
-      onSubmit={(e) => {
-        e.preventDefault()
-        void copy(e.currentTarget.elements.namedItem('link') as HTMLInputElement)
-      }}
-    >
-      <input name="link" readOnly aria-label="Link de convite" value={link} className="field min-w-0 flex-1" />
-      <button className="action">{copied ? 'Copiado' : 'Copiar convite'}</button>
-    </form>
+    <div className="flex items-center gap-2">
+      <p className="flex-1 pl-1">
+        Código{' '}
+        <strong data-testid="room-code" className="ml-1 text-xl tracking-widest select-all">
+          {code}
+        </strong>
+      </p>
+      <button type="button" className="action" onClick={copy}>
+        {copied ? 'Link copiado' : 'Copiar link'}
+      </button>
+    </div>
   )
 }
 
