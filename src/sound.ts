@@ -30,6 +30,39 @@ export function playWin() {
   ;[523, 659, 784, 1047].forEach((note, i) => tone(note, i * 0.09, 0.22, 0.08, 'square'))
 }
 
+/** Ressonância da boca em cada vogal, em Hz: é o que faz o som lembrar fala. */
+const VOWELS: Record<string, number> = { a: 950, e: 620, i: 1500, o: 520, u: 380 }
+
+/** Sílaba do professor. `pitch` 1 é a voz normal; letras sem voz ficam mudas e devolvem `false`. */
+export function playSyllable(letter: string, pitch: number) {
+  const vowel = letter.normalize('NFD')[0]?.toLowerCase()
+  const mouth = VOWELS[vowel]
+  if (!mouth) return false
+  if (!enabled) return true
+  context ??= new AudioContext()
+  const start = context.currentTime
+  const end = start + 0.085
+  const base = 210 * pitch
+  const voice = new OscillatorNode(context, { type: 'sawtooth', frequency: base })
+  voice.frequency.linearRampToValueAtTime(base * 1.12, end)
+  const filter = new BiquadFilterNode(context, { type: 'bandpass', frequency: mouth, Q: 2.5 })
+  const gain = new GainNode(context, { gain: 0 })
+  gain.gain.setValueAtTime(0, start)
+  gain.gain.linearRampToValueAtTime(0.16, start + 0.012)
+  gain.gain.linearRampToValueAtTime(0, end)
+  voice.connect(filter).connect(gain).connect(context.destination)
+  voice.start(start)
+  voice.stop(end)
+  return true
+}
+
+/** Passo de aula cumprido. */
+export function playGood() {
+  navigator.vibrate?.([15, 30, 25])
+  if (!enabled) return
+  ;[659, 988].forEach((note, i) => tone(note, i * 0.09, 0.18, 0.07, 'square'))
+}
+
 export function playLoss() {
   navigator.vibrate?.(120)
   if (!enabled) return

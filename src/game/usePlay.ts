@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 import { playSnap } from '../sound'
 import type { Block } from '../ui/Board'
-import { isSolved, type Piece, type Point } from './board'
+import { fits, isSolved, type Piece, type Point } from './board'
 
 interface Move {
   id: string
@@ -13,8 +13,23 @@ interface Move {
 
 export const toBoard = (pieces: Piece[]): Block[] => pieces.map((p) => ({ ...p, placed: true }))
 
+/** Peças soltas na bandeja, duplas em pé: girar faz parte da montagem. */
+export const toTray = (pieces: Piece[]): Block[] =>
+  pieces.map((p) => ({ ...p, w: Math.min(p.w, p.h), h: Math.max(p.w, p.h), placed: false }))
+
+/** Gira uma dupla durante a montagem. `spot` nulo a devolve à bandeja. */
+export function turn(blocks: Block[], id: string): { piece: Piece; spot: Point | null } | null {
+  const block = blocks.find((b) => b.id === id)!
+  if (block.kind !== 'domino') return null
+  const piece = { ...block, w: block.h, h: block.w }
+  const others = blocks.filter((b) => b.placed && b.id !== id)
+  // Gira no lugar; se não couber, tenta a casa ao lado; em último caso, volta à bandeja.
+  const spots = block.placed ? [piece, { ...piece, x: piece.x - 1 }, { ...piece, y: piece.y - 1 }] : []
+  return { piece, spot: spots.find((spot) => fits(spot, others)) ?? null }
+}
+
 /** Peças no tabuleiro e a sequência de movimentos feita até aqui. */
-export function usePlay(initial: Block[] = []) {
+export function usePlay(initial: Block[] = [], done: (pieces: Piece[]) => boolean = isSolved) {
   const [blocks, setBlocks] = useState(initial)
   const [moves, setMoves] = useState<Move[]>([])
 
@@ -25,7 +40,7 @@ export function usePlay(initial: Block[] = []) {
 
   /**
    * Desliza a peça e as que ela empurrou, da mais à frente para a mais atrás. Cada
-   * uma conta como um movimento. Se isso resolver a fase, devolve o total.
+   * uma conta como um movimento. Se isso cumprir o objetivo, devolve o total.
    */
   function slide(id: string, to: Point, pushed: Piece[] = []): number | null {
     const block = blocks.find((b) => b.id === id)!
@@ -50,7 +65,7 @@ export function usePlay(initial: Block[] = []) {
     }
     setBlocks(next)
     setMoves(nextMoves)
-    return isSolved(next) ? nextMoves.length : null
+    return done(next) ? nextMoves.length : null
   }
 
   function undo() {

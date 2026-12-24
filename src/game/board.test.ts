@@ -101,6 +101,14 @@ describe('empurrar', () => {
     expect(at(pushedBy(track, row[2], { x: 2, y: 2 }))).toEqual([['b', 3, 2]])
   })
 
+  it('em tabuleiro aberto, empurra em linha reta até o fim', () => {
+    const open = [piece('a', 'small', 0, 2), piece('b', 'small', 1, 2)]
+    const track = trackFor(open[0], open)
+    expect(track.nodes.filter((n) => n.x === 2 && n.y === 2)).toHaveLength(1)
+    expect(at(pushedBy(track, open[0], { x: 2, y: 2 }))).toEqual([['b', 3, 2]])
+    expect(pushedBy(track, open[0], { x: 3, y: 1 })).toEqual([])
+  })
+
   it('não empurra contra a parede', () => {
     const row = [...walls, piece('a', 'small', 2, 2), piece('b', 'small', 3, 2)]
     expect(trackFor(row[2], row).nodes).not.toContainEqual({ x: 3, y: 2 })

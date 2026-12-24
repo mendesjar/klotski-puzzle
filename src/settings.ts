@@ -11,6 +11,8 @@ export interface Settings {
   mode: Mode
   difficulty: Difficulty
   solved: number
+  /** Aulas concluídas. */
+  lessons: string[]
   /** Nome usado nos duelos. */
   name: string
 }
@@ -23,6 +25,7 @@ const DEFAULTS: Settings = {
   mode: 'blocks',
   difficulty: 'easy',
   solved: 0,
+  lessons: [],
   name: '',
 }
 

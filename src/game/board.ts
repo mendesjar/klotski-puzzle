@@ -81,8 +81,8 @@ const shift = <T extends Point>(piece: T, { x, y }: Point, by: number): T => ({
 export function trackFor(piece: Piece, pieces: Piece[]): Track {
   if (piece.fixed) return { nodes: [{ x: piece.x, y: piece.y }], edges: [], pushes: [] }
   const others = pieces.filter((p) => p.id !== piece.id)
-  const nodes: Point[] = [{ x: piece.x, y: piece.y }]
-  const edges: [Point, Point][] = []
+  let nodes: Point[] = [{ x: piece.x, y: piece.y }]
+  let edges: [Point, Point][] = []
   for (const node of nodes) {
     for (const direction of DIRECTIONS) {
       const next = shift(node, direction, 1)
@@ -92,19 +92,23 @@ export function trackFor(piece: Piece, pieces: Piece[]): Track {
     }
   }
 
-  // Com só duas casas livres, uma casa alcançada empurrando nunca é alcançada dando a volta.
   const pushes: Push[] = []
   for (const direction of DIRECTIONS) {
     let followers: Push['followers'] = []
     for (let step = 1; ; step++) {
       const next = advance(piece, others, followers, direction, step)
       if (!next) break
+      const at = shift(nodes[0], direction, step)
+      if (next.length) {
+        // Num tabuleiro vazio, também se chegaria aqui contornando. Em linha reta, vale empurrar.
+        const away = (n: Point) => n.x !== at.x || n.y !== at.y
+        nodes = nodes.filter(away)
+        edges = edges.filter((edge) => edge.every(away))
+      }
       followers = next
       if (!followers.length) continue
-      const { x, y } = piece
-      const node = shift({ x, y }, direction, step)
-      nodes.push(node)
-      edges.push([shift({ x, y }, direction, step - 1), node])
+      nodes.push(at)
+      edges.push([shift(nodes[0], direction, step - 1), at])
     }
     if (followers.length) pushes.push({ direction, followers })
   }

@@ -1,4 +1,5 @@
 import { COLS, GOAL, ROWS, type Piece, type Point } from './board'
+import { EXIT, type Goal } from './goal'
 
 export type Difficulty = 'easy' | 'medium' | 'hard'
 
@@ -123,11 +124,12 @@ function eachMove(
   }
 }
 
+const codeOf = ({ w, h }: { w: number; h: number }) => SHAPES.findIndex((s) => s?.w === w && s.h === h)
+
 function toGrid(pieces: Piece[]) {
   const grid = new Uint8Array(CELLS)
   for (const p of pieces) {
-    const code = SHAPES.findIndex((s) => s?.w === p.w && s.h === p.h)
-    paint(grid, p.y * COLS + p.x, code)
+    paint(grid, cellOf(p), codeOf(p))
   }
   return grid
 }
@@ -143,10 +145,24 @@ function toPieces(grid: Grid): Piece[] {
 
 const toPoint = (cell: number): Point => ({ x: cell % COLS, y: Math.floor(cell / COLS) })
 
-/** Próximo movimento de uma solução mínima, ou null se não houver solução. */
-export function solve(pieces: Piece[]): Hint | null {
+const cellOf = ({ x, y }: Point) => y * COLS + x
+
+function goalTest(goal: Goal): (grid: Grid) => boolean {
+  if ('clear' in goal) {
+    const cells = goal.clear.map(cellOf)
+    return (grid) => cells.every((cell) => grid[cell] === EMPTY)
+  }
+  if (!('place' in goal)) throw new Error('Os números têm o próprio resolvedor.')
+  const cell = cellOf(goal.place)
+  const code = codeOf(goal.place)
+  return (grid) => grid[cell] === code
+}
+
+/** Próximo movimento do caminho mais curto até o objetivo, ou null se não houver. */
+export function solve(pieces: Piece[], goal: Goal = EXIT): Hint | null {
   const start = toGrid(pieces)
-  if (start[GOAL_CELL] === HERO) return null
+  const done = goalTest(goal)
+  if (done(start)) return null
   const seen = new Set([keyOf(start)])
   const queue = [{ grid: start, key: keyOf(start), depth: 0, from: -1, to: -1 }]
   let hint: Hint | null = null
@@ -156,12 +172,13 @@ export function solve(pieces: Piece[]): Hint | null {
       seen.add(key)
       const first = state.depth ? { from: state.from, to: state.to } : { from, to }
       const depth = state.depth + 1
-      if (code === HERO && to === GOAL_CELL) {
+      // `state.grid` está sem a peça que anda.
+      const grid = state.grid.slice()
+      paint(grid, to, code)
+      if (done(grid)) {
         hint = { from: toPoint(first.from), to: toPoint(first.to), remaining: depth }
         return
       }
-      const grid = state.grid.slice()
-      paint(grid, to, code)
       queue.push({ grid, key, depth, ...first })
     })
     if (hint) break

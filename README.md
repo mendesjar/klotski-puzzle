@@ -10,6 +10,10 @@ Quebra-cabeça de deslizar peças, inspirado nos consoles magnéticos de Klotski
 
 Em **Personalizar** há temas prontos, e dá para mudar cores, ícones (inclusive emoji) e o texto das peças. As escolhas ficam salvas no navegador.
 
+## Aulas
+
+O botão **Aulas**, embaixo do ícone do console, abre nove aulas, do nível fácil ao difícil: seis de blocos e três de números. A peça principal, com o ícone do tema escolhido, é o professor: ela explica uma ideia por vez e mostra o gesto, e quem joga executa no tabuleiro. **Me mostre** revela o próximo movimento. O navegador lembra as aulas concluídas e em que passo cada uma parou, com as peças no lugar.
+
 ## Números
 
 O botão **Números**, no topo, troca para o jogo tradicional: 15 peças numeradas e uma casa vazia, para pôr em ordem. Duas peças presas fecham a última linha, como no console de verdade. Toque ou arraste uma peça; se houver outras entre ela e a casa vazia, a fileira inteira anda. O nível define o quanto as peças são embaralhadas, e toda fase tem solução. Não há dicas nem estrelas nesse modo.
@@ -64,7 +68,8 @@ O endereço que aparece no fim vai na variável de ambiente `VITE_DUEL_SERVER` d
 - `src/game/solver.ts`: sorteio de fases (sempre com solução), mínimo de movimentos e dicas. Roda num Web Worker.
 - `src/duel/room.ts`: rodadas, tempos e placar do duelo. `socket.ts` mantém a conexão com o servidor, `link.ts` troca o estado da sala, e `meeting.ts` cuida de quem encosta os aparelhos.
 - `server/worker.ts`: servidor de duelos.
-- `src/screens/`: telas Solo e Duelo.
+- `src/screens/`: telas Solo, Duelo e Aulas.
+- `src/learn/lessons.ts`: conteúdo das aulas. Cada passo tem uma fala, um tabuleiro desenhado em texto e um objetivo; o teste ao lado confere se todos têm solução.
 - `src/theme.ts`: temas prontos. Para criar outro, acrescente um item a `THEMES`.
 - `src/ui/pixelIcons.ts`: ícones 8x8.
 

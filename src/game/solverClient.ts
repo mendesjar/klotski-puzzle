@@ -1,5 +1,6 @@
 import type { Piece } from './board'
 import type { Challenge } from './challenge'
+import type { Goal } from './goal'
 import type { Hint, Stage } from './solver'
 import type { Request } from './solver.worker'
 
@@ -23,4 +24,4 @@ function ask<T>(request: Request) {
 export const generateStage = (challenge: Challenge, seed?: string) =>
   ask<Stage>({ type: 'generate', challenge, seed })
 
-export const findHint = (pieces: Piece[]) => ask<Hint | null>({ type: 'solve', pieces })
+export const findHint = (pieces: Piece[], goal?: Goal) => ask<Hint | null>({ type: 'solve', pieces, goal })

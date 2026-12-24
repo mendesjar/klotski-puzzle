@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { fits, matchesPattern, type Piece, type Point } from '../game/board'
+import { matchesPattern, type Piece, type Point } from '../game/board'
 import { challengeOf, modeOf, type Challenge, type Mode } from '../game/challenge'
 import type { Difficulty, Hint, Stage } from '../game/solver'
 import { findHint, generateStage } from '../game/solverClient'
-import { toBoard, usePlay } from '../game/usePlay'
+import { toBoard, toTray, turn, usePlay } from '../game/usePlay'
 import type { Settings } from '../settings'
 import { playSnap, playWin } from '../sound'
 import type { Block } from '../ui/Board'
@@ -20,17 +20,14 @@ type Phase = 'loading' | 'setup' | 'playing' | 'won'
 
 const starsFor = (moves: number, min: number) => (moves <= min * 1.25 ? 3 : moves <= min * 2 ? 2 : 1)
 
-/** Peças soltas na bandeja, duplas em pé: girar faz parte da montagem. */
-const toTray = (pieces: Piece[]): Block[] =>
-  pieces.map((p) => ({ ...p, w: Math.min(p.w, p.h), h: Math.max(p.w, p.h), placed: false }))
-
 interface Props {
   settings: Settings
   updateSettings: (patch: Partial<Settings>) => void
   nav: Nav
+  onLearn: () => void
 }
 
-export function Solo({ settings, updateSettings, nav }: Props) {
+export function Solo({ settings, updateSettings, nav, onLearn }: Props) {
   const { theme, mode, difficulty, solved } = settings
   const numbers = mode === 'numbers'
   const [phase, setPhase] = useState<Phase>('loading')
@@ -84,16 +81,10 @@ export function Solo({ settings, updateSettings, nav }: Props) {
   }
 
   function rotate(id: string) {
-    const block = blocks.find((b) => b.id === id)!
-    if (block.kind !== 'domino') return
-    const turned = { ...block, w: block.h, h: block.w }
-    const others = blocks.filter((b) => b.placed && b.id !== id)
-    // Gira no lugar; se não couber, tenta a casa ao lado; em último caso, volta à bandeja.
-    const spot =
-      block.placed &&
-      [turned, { ...turned, x: turned.x - 1 }, { ...turned, y: turned.y - 1 }].find((t) => fits(t, others))
+    const turned = turn(blocks, id)
+    if (!turned) return
     playSnap()
-    placeBlock(turned, spot || null)
+    placeBlock(turned.piece, turned.spot)
   }
 
   function handleSlide(id: string, to: Point, pushed: Piece[]) {
@@ -132,6 +123,7 @@ export function Solo({ settings, updateSettings, nav }: Props) {
 
   return (
     <Layout
+      onLearn={onLearn}
       nav={
         <div className="flex items-center">
           <ModeButton mode={mode} onChange={(next) => draw(difficulty, next)} />

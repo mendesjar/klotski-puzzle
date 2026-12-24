@@ -20,6 +20,7 @@ import {
 import type { Hint } from '../game/solver'
 import { playSnap } from '../sound'
 import type { Theme } from '../theme'
+import { Icon } from './Icon'
 import { Keycap } from './Keycap'
 import { TRAY_COLS } from './tray'
 
@@ -28,12 +29,24 @@ export interface Block extends Piece {
   placed: boolean
 }
 
+/** Marca que brilha por cima das peças. */
+export interface Target extends Point {
+  w: number
+  h: number
+  label?: string
+  /** Tipo da peça que deve chegar aqui; mostra o ícone dela. */
+  icon?: Kind
+}
+
 interface Props {
   blocks: Block[]
   mode: 'setup' | 'play' | 'locked'
   theme: Theme
   tray: HTMLElement | null
   hint: Hint | null
+  /** Mostra o gesto da dica com uma mão que arrasta. */
+  hand?: boolean
+  targets?: Target[]
   /** `null` em `at` devolve a peça à bandeja. */
   onPlace: (piece: Piece, at: Point | null) => void
   onRotate: (id: string) => void
@@ -87,7 +100,11 @@ const place = (rect: { x: number; y: number; w: number; h: number }) => ({
   height: `${(rect.h / ROWS) * 100}%`,
 })
 
-export function Board({ blocks, mode, theme, tray, hint, onPlace, onRotate, onDrag, onSlide }: Props) {
+/** Um eixo do gesto da mão: pousa, aperta, arrasta e solta. */
+const center = (from: number, to: number, size: number) =>
+  [from, from, from, to, to].map((at) => `${(at / size) * 100}%`)
+
+export function Board({ blocks, mode, theme, tray, hint, hand, targets, onPlace, onRotate, onDrag, onSlide }: Props) {
   const board = useRef<HTMLDivElement>(null)
   const grab = useRef<Grab | null>(null)
   const [metrics, setMetrics] = useState<Metrics | null>(null)
@@ -297,6 +314,35 @@ export function Board({ blocks, mode, theme, tray, hint, onPlace, onRotate, onDr
             )
           })}
 
+        {targets?.map(({ label, icon, ...rect }) => (
+          <div
+            key={`${rect.x}-${rect.y}-${rect.w}`}
+            data-testid="target"
+            className="pointer-events-none absolute z-25 p-0.5"
+            style={place(rect)}
+          >
+            <motion.div
+              className="size-full rounded-[calc(var(--cell)*0.2)] border-3 border-[#ffd23f] shadow-[0_0_0_1.5px_#0009,inset_0_0_0_1.5px_#0009,0_0_12px_#ffd23f]"
+              animate={{ opacity: [1, 0.35, 1], scale: [1, 0.94, 1] }}
+              transition={{ duration: 1.4, repeat: Infinity, ease: 'easeInOut' }}
+            />
+            {icon && (
+              <span
+                className="absolute -top-1 -left-1 size-[calc(var(--cell)*0.36)] rounded-md p-[calc(var(--cell)*0.06)] shadow-[0_0_0_2px_#ffd23f,0_0_0_3.5px_#0009]"
+                style={{ background: `var(--${icon})`, color: `var(--${icon}-ink)` }}
+              >
+                {/* Com texto gravado, a dupla não mostra ícone: a cor já a identifica. */}
+                {(icon !== 'domino' || !theme.label) && <Icon spec={theme.pieces[icon].icon} />}
+              </span>
+            )}
+            {label && (
+              <span className="absolute top-0 left-0 rounded-md bg-[#ffd23f] px-1 text-[0.6875rem] leading-4 font-bold text-[#17191a] shadow-[0_0_0_1.5px_#0009]">
+                {label}
+              </span>
+            )}
+          </div>
+        ))}
+
         {hint && hinted && !drag && (
           <div
             className="pointer-events-none absolute z-30 p-1"
@@ -312,6 +358,24 @@ export function Board({ blocks, mode, theme, tray, hint, onPlace, onRotate, onDr
               </span>
             </div>
           </div>
+        )}
+        {hand && hint && hinted && !drag && (
+          <motion.div
+            key={`${hinted.id}-${hint.to.x}-${hint.to.y}`}
+            aria-hidden
+            data-testid="hand"
+            className="pointer-events-none absolute z-35 size-[calc(var(--cell)*0.62)] text-white [filter:drop-shadow(1px_0_0_#17191a)_drop-shadow(-1px_0_0_#17191a)_drop-shadow(0_1px_0_#17191a)_drop-shadow(0_-1px_0_#17191a)]"
+            initial={{ opacity: 0 }}
+            animate={{
+              left: center(hint.from.x + hinted.w / 2, hint.to.x + hinted.w / 2, COLS),
+              top: center(hint.from.y + hinted.h / 2, hint.to.y + hinted.h / 2, ROWS),
+              opacity: [0, 1, 1, 1, 0],
+              scale: [1.3, 1, 0.9, 0.9, 1.3],
+            }}
+            transition={{ duration: 1.8, times: [0, 0.2, 0.3, 0.75, 1], repeat: Infinity, repeatDelay: 0.3 }}
+          >
+            <Icon spec="hand" />
+          </motion.div>
         )}
       </div>
     </div>

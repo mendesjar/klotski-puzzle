@@ -10,6 +10,8 @@ import type { Nav } from './ui/Layout'
 
 const Duel = lazy(() => import('./screens/Duel').then((module) => ({ default: module.Duel })))
 
+const Learn = lazy(() => import('./screens/Learn').then((module) => ({ default: module.Learn })))
+
 const invitedRoom = () => new URLSearchParams(location.search).get('sala')?.toUpperCase() ?? null
 const NAV_BUTTON = 'rounded-xl px-2 py-1.5 hover:bg-current/10 lg:px-3'
 const ICON_BUTTON = 'rounded-xl px-2 py-1 hover:bg-current/10 lg:p-2'
@@ -19,15 +21,15 @@ export default function App() {
   const { theme, sound } = settings
   const [customizing, setCustomizing] = useState(false)
   const [invite, setInvite] = useState(invitedRoom)
-  const [dueling, setDueling] = useState(invite !== null)
+  const [screen, setScreen] = useState<'solo' | 'duel' | 'learn'>(invite !== null ? 'duel' : 'solo')
 
   useLayoutEffect(() => applyTheme(theme), [theme])
   useEffect(() => setSoundEnabled(sound), [sound])
 
-  function toggleDuel() {
-    if (dueling) history.replaceState(null, '', location.pathname)
+  function go(next: typeof screen) {
+    if (screen === 'duel') history.replaceState(null, '', location.pathname)
     setInvite(null)
-    setDueling(!dueling)
+    setScreen(next)
   }
 
   const nav: Nav = (first) => (
@@ -37,9 +39,9 @@ export default function App() {
         className={NAV_BUTTON}
         aria-label={first?.hint}
         title={first?.hint}
-        onClick={first?.run ?? toggleDuel}
+        onClick={first?.run ?? (() => go(screen === 'solo' ? 'duel' : 'solo'))}
       >
-        {first?.label ?? (dueling ? 'Jogar solo' : 'Duelo')}
+        {first?.label ?? (screen === 'solo' ? 'Duelo' : 'Jogar solo')}
       </button>
       <button
         type="button"
@@ -66,12 +68,22 @@ export default function App() {
       </button>
     </div>
   )
-  const screen = { settings, updateSettings, nav }
+  const shared = { settings, updateSettings, nav }
 
   return (
     <MotionConfig reducedMotion="user">
       <Suspense>
-        {dueling ? <Duel {...screen} initialCode={invite} /> : <Solo {...screen} />}
+        {screen === 'solo' && <Solo {...shared} onLearn={() => go('learn')} />}
+        {screen === 'duel' && <Duel {...shared} initialCode={invite} />}
+        {screen === 'learn' && (
+          <Learn
+            {...shared}
+            onPractice={(mode, difficulty) => {
+              updateSettings({ mode, difficulty })
+              go('solo')
+            }}
+          />
+        )}
       </Suspense>
       <Customizer
         open={customizing}
