@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createMatcher, HIT_WINDOW } from './meeting'
-import { difficultyOf } from './room'
+import { challengeIn } from './room'
 
 beforeEach(() => void vi.useFakeTimers())
 afterEach(() => void vi.useRealTimers())
@@ -15,7 +15,7 @@ it('junta duas batidas próximas na mesma sala, no nível de quem bateu antes', 
   const { code } = a.mock.calls[0][0].match
   expect(a).toHaveBeenCalledWith({ match: { code, role: 'host' } })
   expect(b).toHaveBeenCalledWith({ match: { code, role: 'guest' } })
-  expect(difficultyOf(code)).toBe('hard')
+  expect(challengeIn(code)).toBe('hard')
 })
 
 it('não junta batidas distantes nem repetidas do mesmo aparelho', () => {

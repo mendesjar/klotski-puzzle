@@ -1,5 +1,5 @@
 import type { DataConnection, Peer } from 'peerjs'
-import { RANGES, type Difficulty } from '../game/solver'
+import { isChallenge, type Challenge } from '../game/challenge'
 import { createCode, isCode, type Role } from './room'
 
 /*
@@ -46,7 +46,7 @@ const hubId = (slot: number) => `klotski-meeting-v1-${slot}`
 
 /** Junta as batidas que chegam dentro da mesma janela. */
 export function createMatcher() {
-  let hits = new Map<unknown, { level: Difficulty; answer: Answer }>()
+  let hits = new Map<unknown, { level: Challenge; answer: Answer }>()
 
   function settle() {
     const group = [...hits.values()]
@@ -60,7 +60,7 @@ export function createMatcher() {
     group[1].answer({ match: { code, role: 'guest' } })
   }
 
-  return (who: unknown, level: Difficulty, answer: Answer) => {
+  return (who: unknown, level: Challenge, answer: Answer) => {
     if (hits.size === 0) setTimeout(settle, HIT_WINDOW)
     if (!hits.has(who)) hits.set(who, { level, answer })
   }
@@ -156,7 +156,7 @@ function scan({ peer }: Line, slots: number[], onFound: (hub: DataConnection, co
 
 const allSlots = Array.from({ length: SLOTS }, (_, slot) => slot)
 
-export function openMeeting(level: Difficulty, { onCount, onVerdict }: Handlers) {
+export function openMeeting(level: Challenge, { onCount, onVerdict }: Handlers) {
   let stopped = false
   let attempt = 0
   let failures = 0
@@ -270,8 +270,7 @@ export function openMeeting(level: Difficulty, { onCount, onVerdict }: Handlers)
         if (!guests.has(guest)) return
         guests.set(guest, Date.now())
         const theirs = field(data, 'hit')
-        if (typeof theirs === 'string' && Object.hasOwn(RANGES, theirs))
-          collect(guest, theirs as Difficulty, (verdict) => void guest.send(verdict))
+        if (isChallenge(theirs)) collect(guest, theirs, (verdict) => void guest.send(verdict))
       })
       guest.on('close', () => drop(guest))
     }

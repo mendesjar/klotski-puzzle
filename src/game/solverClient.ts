@@ -1,5 +1,6 @@
 import type { Piece } from './board'
-import type { Difficulty, Hint, Stage } from './solver'
+import type { Challenge } from './challenge'
+import type { Hint, Stage } from './solver'
 import type { Request } from './solver.worker'
 
 const worker = new Worker(new URL('./solver.worker.ts', import.meta.url), { type: 'module' })
@@ -19,7 +20,7 @@ function ask<T>(request: Request) {
   })
 }
 
-export const generateStage = (difficulty: Difficulty, seed?: string) =>
-  ask<Stage>({ type: 'generate', difficulty, seed })
+export const generateStage = (challenge: Challenge, seed?: string) =>
+  ask<Stage>({ type: 'generate', challenge, seed })
 
 export const findHint = (pieces: Piece[]) => ask<Hint | null>({ type: 'solve', pieces })

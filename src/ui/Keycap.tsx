@@ -8,18 +8,27 @@ interface Props {
   kind: Kind
   w: number
   h: number
+  number?: number
   theme: Theme
 }
 
 /** A face da peça. O tamanho vem do elemento pai; `--cell` ajusta os detalhes. */
-export function Keycap({ kind, w, h, theme }: Props) {
+export function Keycap({ kind, w, h, number, theme }: Props) {
   const vertical = h > w
   return (
     <div
       className="keycap grid size-full place-items-center"
       style={{ '--c': `var(--${kind})`, color: `var(--${kind}-ink)` } as React.CSSProperties}
     >
-      {kind === 'domino' && theme.label ? (
+      {number ? (
+        // 6 e 9 levam traço, como nas peças de verdade.
+        <span
+          className={`leading-none font-bold ${number === 6 || number === 9 ? 'underline decoration-[0.09em] underline-offset-[0.14em]' : ''}`}
+          style={{ fontSize: 'calc(var(--cell) * 0.48)' }}
+        >
+          {number}
+        </span>
+      ) : kind === 'domino' && theme.label ? (
         <span
           className="font-semibold whitespace-nowrap"
           style={{

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Piece } from '../game/board'
-import type { Difficulty } from '../game/solver'
+import type { Challenge } from '../game/challenge'
 import { generateStage } from '../game/solverClient'
 import { playEmote } from '../sound'
 import { EMOTE_LIFETIME, parseEmote, type Emote, type EmoteId } from './emotes'
@@ -9,7 +9,7 @@ import type { Match } from './meeting'
 import {
   createCode,
   deadlineOf,
-  difficultyOf,
+  challengeIn,
   endRun,
   expireRun,
   farewellOf,
@@ -48,7 +48,7 @@ function savedRoom(code: string | null): Room | null {
     if (!text) return null
     const room = JSON.parse(text) as Room
     // Salas salvas antes da troca de nível só tinham o nível do código.
-    const level = difficultyOf(room.code)
+    const level = challengeIn(room.code)
     return {
       ...room,
       pick: room.pick ?? { level, rev: 0 },
@@ -68,10 +68,10 @@ export const lastRoom = () => {
 const showInUrl = (code: string | null) =>
   history.replaceState(null, '', code ? `?sala=${code}` : location.pathname)
 
-const generate = (code: string, round: number, level: Difficulty) =>
+const generate = (code: string, round: number, level: Challenge) =>
   generateStage(level, seedOf(code, round))
 
-const keyOf = (code: string, round: number, level: Difficulty) => `${seedOf(code, round)}-${level}`
+const keyOf = (code: string, round: number, level: Challenge) => `${seedOf(code, round)}-${level}`
 
 export function useDuel(initialCode: string | null) {
   const [room, setRoom] = useState(() => savedRoom(initialCode))
@@ -177,7 +177,7 @@ export function useDuel(initialCode: string | null) {
       name: name.trim(),
       round: 1,
       runs: [],
-      pick: { level: difficultyOf(newCode), rev: 0 },
+      pick: { level: challengeIn(newCode), rev: 0 },
       rival: null,
     })
 
@@ -217,8 +217,8 @@ export function useDuel(initialCode: string | null) {
       link.current?.emote(id)
       showEmote(id, true)
     },
-    pickLevel: (next: Difficulty) => setRoom((r) => r && pickLevel(r, next)),
-    create: (name: string, difficulty: Difficulty) => enter(createCode(difficulty), 'host', name),
+    pickLevel: (next: Challenge) => setRoom((r) => r && pickLevel(r, next)),
+    create: (name: string, level: Challenge) => enter(createCode(level), 'host', name),
     /** Entra numa sala combinada na hora pelos dois aparelhos. */
     meet: ({ code, role }: Match, name: string) => enter(code, role, name),
     join(newCode: string, name: string) {

@@ -3,7 +3,7 @@ import { generate } from '../game/solver'
 import { parseEmote } from './emotes'
 import {
   createCode,
-  difficultyOf,
+  challengeIn,
   endRun,
   farewellOf,
   mergeSync,
@@ -160,7 +160,7 @@ describe('duelo', () => {
     for (const level of ['easy', 'medium', 'hard'] as const) {
       const code = createCode(level)
       expect(isCode(code)).toBe(true)
-      expect(difficultyOf(code)).toBe(level)
+      expect(challengeIn(code)).toBe(level)
     }
     for (const bad of ['', 'FABC', 'XABCDE', 'FABCD0']) expect(isCode(bad)).toBe(false)
     const first = generate('easy', seedOf('FABCDE', 1))

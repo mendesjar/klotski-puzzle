@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { fits, matchesPattern, type Piece, type Point } from '../game/board'
+import { challengeOf, modeOf, type Challenge, type Mode } from '../game/challenge'
 import type { Difficulty, Hint, Stage } from '../game/solver'
 import { findHint, generateStage } from '../game/solverClient'
 import { toBoard, usePlay } from '../game/usePlay'
@@ -11,6 +12,7 @@ import { DifficultySelect } from '../ui/DifficultySelect'
 import { clock, countMoves, DIFFICULTIES } from '../ui/format'
 import { Layout, type Nav } from '../ui/Layout'
 import { LevelPicker } from '../ui/LevelPicker'
+import { ModeButton } from '../ui/ModeButton'
 import { TRAY_COLS, TRAY_ROWS } from '../ui/tray'
 import { useClock } from '../ui/useClock'
 
@@ -29,7 +31,8 @@ interface Props {
 }
 
 export function Solo({ settings, updateSettings, nav }: Props) {
-  const { theme, difficulty, solved } = settings
+  const { theme, mode, difficulty, solved } = settings
+  const numbers = mode === 'numbers'
   const [phase, setPhase] = useState<Phase>('loading')
   const [stage, setStage] = useState<Stage | null>(null)
   const { blocks, setBlocks, moves: history, reset, slide, undo } = usePlay()
@@ -40,24 +43,31 @@ export function Solo({ settings, updateSettings, nav }: Props) {
   const [tray, setTray] = useState<HTMLElement | null>(null)
   const request = useRef(0)
 
-  const loadStage = useCallback(async (level: Difficulty) => {
+  const loadStage = useCallback(async (challenge: Challenge) => {
     const id = ++request.current
-    const next = await generateStage(level)
+    const next = await generateStage(challenge)
     if (id !== request.current) return
     setStage(next)
-    reset(toTray(next.pieces))
-    setPhase('setup')
+    if (modeOf(challenge) === 'numbers') {
+      // Os números já vêm no tabuleiro: não há padrão para montar.
+      reset(toBoard(next.pieces))
+      setStartedAt(null)
+      setPhase('playing')
+    } else {
+      reset(toTray(next.pieces))
+      setPhase('setup')
+    }
   }, [reset])
 
-  const firstDifficulty = useRef(difficulty)
+  const firstChallenge = useRef(challengeOf(mode, difficulty))
   useEffect(() => {
-    void loadStage(firstDifficulty.current)
+    void loadStage(firstChallenge.current)
   }, [loadStage])
 
-  function draw(level = difficulty) {
-    if (level !== difficulty) updateSettings({ difficulty: level })
+  function draw(level: Difficulty = difficulty, nextMode: Mode = mode) {
+    updateSettings({ difficulty: level, mode: nextMode })
     setPhase('loading')
-    void loadStage(level)
+    void loadStage(challengeOf(nextMode, level))
   }
 
   /** Deixa a fase pronta para jogar; o relógio espera o primeiro arrasto. */
@@ -102,7 +112,9 @@ export function Solo({ settings, updateSettings, nav }: Props) {
   const activeHint = phase === 'playing' && hint?.blocks === blocks ? hint.hint : null
   const moves = history.length
   const level = DIFFICULTIES.findIndex(([d]) => d === difficulty)
-  const stars = stage ? '★'.repeat(starsFor(moves, stage.minMoves)).padEnd(3, '☆') : ''
+  // Sem o mínimo conhecido, não há como dar estrelas.
+  const starCount = stage?.minMoves ? starsFor(moves, stage.minMoves) : 0
+  const stars = '★'.repeat(starCount).padEnd(3, '☆')
   const stageNumber = phase === 'won' ? solved : solved + 1
 
   const cancelAction =
@@ -120,7 +132,12 @@ export function Solo({ settings, updateSettings, nav }: Props) {
 
   return (
     <Layout
-      nav={nav()}
+      nav={
+        <div className="flex items-center">
+          <ModeButton mode={mode} onChange={(next) => draw(difficulty, next)} />
+          {nav()}
+        </div>
+      }
       title={
         <>
           Fase {stageNumber}
@@ -143,7 +160,7 @@ export function Solo({ settings, updateSettings, nav }: Props) {
           {phase === 'playing' && <RunScreen moves={moves} seconds={seconds} />}
           {phase === 'won' && (
             <div className="m-auto space-y-2 text-center">
-              <div className="font-sans text-2xl leading-none text-[#ffd23f]">{stars}</div>
+              {starCount > 0 && <div className="font-sans text-2xl leading-none text-[#ffd23f]">{stars}</div>}
               <div className="text-[#7dff8a]">Resolvida!</div>
               <div>Aperte ○</div>
             </div>
@@ -153,7 +170,9 @@ export function Solo({ settings, updateSettings, nav }: Props) {
       pad={{
         up:
           phase === 'playing'
-            ? { label: 'Dica', run: askHint }
+            ? numbers
+              ? { label: 'Sem dicas nos números' }
+              : { label: 'Dica', run: askHint }
             : { label: 'Mais difícil', run: shiftLevel(1) },
         down:
           phase === 'playing'
@@ -195,14 +214,14 @@ export function Solo({ settings, updateSettings, nav }: Props) {
               className="hidden lg:grid"
               value={difficulty}
               disabled={phase === 'loading'}
-              onChange={draw}
+              onChange={(level) => draw(level)}
             />
           <div className="flex gap-2 *:flex-auto lg:mt-auto lg:*:flex-1">
             <DifficultySelect
                     className="lg:hidden"
                     value={difficulty}
                     disabled={phase === 'loading'}
-                    onChange={draw}
+                    onChange={(level) => draw(level)}
                   />
             <button type="button" className="action" disabled={phase === 'loading'} onClick={() => draw()}>
               Sortear<span className="hidden lg:inline"> outra</span>
@@ -214,7 +233,31 @@ export function Solo({ settings, updateSettings, nav }: Props) {
         </>
       )}
 
-      {phase === 'playing' && stage && (
+      {phase === 'playing' && numbers && (
+        <>
+          <div>
+            <h2 className="text-lg font-bold lg:text-2xl">Ponha de 1 a 15 em ordem</h2>
+            <p className="mt-1 text-sm lg:text-base">
+              Toque ou arraste para a casa vazia. Dá para mover a fileira toda de uma vez.
+            </p>
+          </div>
+          <LevelPicker className="hidden lg:grid" value={difficulty} onChange={(level) => draw(level)} />
+          <div className="flex gap-2 *:flex-auto max-lg:*:px-1 lg:mt-auto">
+            <DifficultySelect className="lg:hidden" value={difficulty} onChange={(level) => draw(level)} />
+            <button type="button" className="action" disabled={!moves} onClick={undo}>
+              Desfazer
+            </button>
+            <button type="button" className="action" onClick={() => play()}>
+              Reiniciar
+            </button>
+            <button type="button" className="action" onClick={() => draw()}>
+              Nova<span className="hidden lg:inline"> fase</span>
+            </button>
+          </div>
+        </>
+      )}
+
+      {phase === 'playing' && !numbers && stage && (
         <>
           <div>
             <h2 className="text-lg font-bold lg:text-2xl">Leve a peça principal à saída</h2>
@@ -252,12 +295,13 @@ export function Solo({ settings, updateSettings, nav }: Props) {
         <>
           <div>
             <h2 className="text-lg font-bold lg:text-2xl">Fase resolvida</h2>
-            <p className="my-2 text-4xl leading-none" aria-label={`${starsFor(moves, stage.minMoves)} de 3 estrelas`}>
-              {stars}
-            </p>
+            {starCount > 0 && (
+              <p className="my-2 text-4xl leading-none" aria-label={`${starCount} de 3 estrelas`}>
+                {stars}
+              </p>
+            )}
             <p className="text-sm lg:text-base">
-              {countMoves(moves)} em {clock(seconds)}. O mínimo era{' '}
-              {stage.minMoves}.
+              {countMoves(moves)} em {clock(seconds)}.{stage.minMoves !== null && ` O mínimo era ${stage.minMoves}.`}
             </p>
           </div>
           <div className="grid grid-cols-2 gap-2 lg:mt-auto">

@@ -14,7 +14,7 @@
 
 @media (width >= 64rem) {
   :root {
-    --cell: clamp(56px, (100dvh - 266px) / 5, 96px);
+    --cell: clamp(40px, (100dvh - 280px) / 5, 96px);
   }
 }
 

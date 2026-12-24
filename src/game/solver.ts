@@ -11,7 +11,8 @@ export const RANGES: Record<Difficulty, [number, number]> = {
 
 export interface Stage {
   pieces: Piece[]
-  minMoves: number
+  /** `null` quando não se sabe: nos números, calcular levaria tempo demais. */
+  minMoves: number | null
 }
 
 export interface Hint {
@@ -218,6 +219,11 @@ function seededRandom(seed: string) {
 
 type RandomInt = (max: number) => number
 
+export function randomIntFrom(seed?: string): RandomInt {
+  const random = seed === undefined ? Math.random : seededRandom(seed)
+  return (max) => Math.floor(random() * max)
+}
+
 /** Tabuleiro sorteado, já resolvido, com exatamente duas casas livres. */
 function randomSolvedGrid(randomInt: RandomInt) {
   const grid = new Uint8Array(CELLS)
@@ -244,8 +250,7 @@ function randomSolvedGrid(randomInt: RandomInt) {
  * Com `seed`, o resultado é sempre o mesmo.
  */
 export function generate(difficulty: Difficulty, seed?: string): Stage {
-  const random = seed === undefined ? Math.random : seededRandom(seed)
-  const randomInt: RandomInt = (max) => Math.floor(random() * max)
+  const randomInt = randomIntFrom(seed)
   const [min, max] = RANGES[difficulty]
   for (;;) {
     const seed = randomSolvedGrid(randomInt)

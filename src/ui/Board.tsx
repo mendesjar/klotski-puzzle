@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import {
   COLS,
   GOAL,
+  hasNumbers,
   magnetSlot,
   nearest,
   packTray,
@@ -143,7 +144,7 @@ export function Board({ blocks, mode, theme, tray, hint, onPlace, onRotate, onDr
   }
 
   function pickUp(event: React.PointerEvent<HTMLElement>, block: Block) {
-    if (mode === 'locked' || event.button !== 0 || grab.current) return
+    if (mode === 'locked' || block.fixed || event.button !== 0 || grab.current) return
     event.currentTarget.setPointerCapture(event.pointerId)
     const rect = event.currentTarget.getBoundingClientRect()
     const pointer = { x: event.clientX, y: event.clientY }
@@ -178,6 +179,13 @@ export function Board({ blocks, mode, theme, tray, hint, onPlace, onRotate, onDr
     setDrag(null)
     if (!g.moved) {
       if (!g.track) onRotate(g.piece.id)
+      // Nos números há uma só casa vazia, então o toque já diz para onde ir.
+      else if (g.piece.number && g.track.nodes.length > 1) {
+        const [, to] = g.track.nodes
+        playSnap()
+        onDrag?.()
+        onSlide(g.piece.id, to, pushedBy(g.track, g.piece, to))
+      }
     } else if (g.track) {
       if (g.snap) onSlide(g.piece.id, g.snap, pushedBy(g.track, g.piece, g.snap))
     } else {
@@ -225,10 +233,12 @@ export function Board({ blocks, mode, theme, tray, hint, onPlace, onRotate, onDr
         className="relative"
         style={{ width: 'calc(var(--cell) * 4)', height: 'calc(var(--cell) * 5)' }}
       >
-        <div
-          className="absolute rounded-[calc(var(--cell)*0.2)] border-3 border-dashed border-(--well-ink) opacity-25"
-          style={place({ ...GOAL, w: 2, h: 2 })}
-        />
+        {!hasNumbers(blocks) && (
+          <div
+            className="absolute rounded-[calc(var(--cell)*0.2)] border-3 border-dashed border-(--well-ink) opacity-25"
+            style={place({ ...GOAL, w: 2, h: 2 })}
+          />
+        )}
         {mode === 'setup' && drag?.snap && (
           <div className="absolute p-[2px]" style={place({ ...drag.piece, ...drag.snap })}>
             <div className="size-full rounded-[calc(var(--cell)*0.2)] bg-(--well-ink)/30 ring-2 ring-(--well-ink)/70" />
@@ -244,7 +254,8 @@ export function Board({ blocks, mode, theme, tray, hint, onPlace, onRotate, onDr
             const { cell } = metrics
             const slot = slots[block.id]
             const scale = inTray ? metrics.tray.cell / cell : 1
-            const interactive = mode !== 'locked'
+            const interactive = mode !== 'locked' && !block.fixed
+            const name = block.number ? `Peça ${block.number}` : block.fixed ? 'Peça fixa' : NAMES[block.kind]
             return (
               <motion.div
                 key={block.id}
@@ -252,8 +263,8 @@ export function Board({ blocks, mode, theme, tray, hint, onPlace, onRotate, onDr
                 tabIndex={interactive ? 0 : -1}
                 aria-label={
                   inTray
-                    ? `${NAMES[block.kind]} na bandeja`
-                    : `${NAMES[block.kind]}, coluna ${block.x + 1}, linha ${block.y + 1}`
+                    ? `${name} na bandeja`
+                    : `${name}, coluna ${block.x + 1}, linha ${block.y + 1}`
                 }
                 data-piece={block.kind}
                 data-placed={block.placed}
@@ -281,7 +292,7 @@ export function Board({ blocks, mode, theme, tray, hint, onPlace, onRotate, onDr
                 onPointerCancel={cancel}
                 onKeyDown={(e) => handleKey(e, block)}
               >
-                <Keycap kind={block.kind} w={piece.w} h={piece.h} theme={theme} />
+                <Keycap kind={block.kind} w={piece.w} h={piece.h} number={block.number} theme={theme} />
               </motion.div>
             )
           })}

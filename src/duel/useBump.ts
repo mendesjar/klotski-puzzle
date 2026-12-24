@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Difficulty } from '../game/solver'
+import type { Challenge } from '../game/challenge'
 import { playBump, playFound, playNearby } from '../sound'
 import { allowMotion, watchBumps } from './bumpSensor'
 import { openMeeting, type Match, type Miss } from './meeting'
@@ -41,7 +41,7 @@ export function useBump() {
     }
   }, [stop])
 
-  function start(level: Difficulty) {
+  function start(level: Challenge) {
     session.current?.close()
     let closed = false
     let count: number | null = null

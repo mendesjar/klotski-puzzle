@@ -3,6 +3,7 @@ import { CODE_LENGTH, MAX_NAME, type RoomView, type RoundResult, type RunResult 
 import { useBump, type BumpState } from '../duel/useBump'
 import { lastRoom, useDuel } from '../duel/useDuel'
 import type { Piece, Point } from '../game/board'
+import { challengeOf, difficultyIn, modeOf, type Mode } from '../game/challenge'
 import { toBoard, usePlay } from '../game/usePlay'
 import type { Settings } from '../settings'
 import { playDraw, playLoss, playWin } from '../sound'
@@ -10,12 +11,14 @@ import type { Theme } from '../theme'
 import { BumpStage } from '../ui/BumpStage'
 import { RunScreen } from '../ui/Device'
 import { DifficultySelect } from '../ui/DifficultySelect'
-import { countMoves, preciseTime } from '../ui/format'
+import { countMoves, MODES, preciseTime } from '../ui/format'
 import { Layout, type Nav } from '../ui/Layout'
 import { EmoteBar, EmoteStage } from '../ui/Emotes'
 import { LevelPicker } from '../ui/LevelPicker'
+import { ModeButton } from '../ui/ModeButton'
 import { ResultBanner, type Outcome } from '../ui/ResultBanner'
 import { useClock } from '../ui/useClock'
+import { useOnline } from '../ui/useOnline'
 
 type DuelApi = ReturnType<typeof useDuel>
 
@@ -44,17 +47,24 @@ export function Duel({ settings, updateSettings, nav, initialCode }: Props) {
 function Lobby({ duel, settings, updateSettings, nav, initialCode }: Props & { duel: DuelApi }) {
   const [code, setCode] = useState(initialCode ?? '')
   const [previous] = useState(lastRoom)
-  const { name, difficulty } = settings
-  const blocked = !name.trim()
+  const { name, mode, difficulty } = settings
+  const challenge = challengeOf(mode, difficulty)
+  const online = useOnline()
+  const blocked = !name.trim() || !online
   const bump = useBump()
 
   return (
     <Layout
-      nav={nav()}
+      nav={
+        <div className="flex items-center">
+          {!bump.state && <ModeButton mode={mode} onChange={(next) => updateSettings({ mode: next })} />}
+          {nav()}
+        </div>
+      }
       title="Duelo"
       overlay={bump.state && <BumpStage state={bump.state} />}
       screen={
-        <span className="m-auto text-center leading-tight">{bump.state ? bumpScreen(bump.state) : 'Duelo de dois'}</span>
+        <span className="m-auto text-center leading-tight">{bump.state ? bumpScreen(bump.state) : `Duelo de ${MODES[mode].toLowerCase()}`}</span>
       }
       pad={{
         up: { label: 'Sem função aqui' },
@@ -77,7 +87,7 @@ function Lobby({ duel, settings, updateSettings, nav, initialCode }: Props & { d
         <Bump
           state={bump.state}
           onHit={bump.hit}
-          onRetry={() => bump.start(difficulty)}
+          onRetry={() => bump.start(challenge)}
           onEnter={() => duel.meet(bump.state!.match!, name)}
           onCancel={bump.stop}
         />
@@ -85,8 +95,12 @@ function Lobby({ duel, settings, updateSettings, nav, initialCode }: Props & { d
       <>
       <div>
         <h2 className="hidden text-2xl font-bold lg:block">Duelo</h2>
-        <p className="text-sm lg:mt-1 lg:text-base">
-          Os dois resolvem a mesma fase, cada um na sua hora. Vence o menor tempo.
+        <p className="text-sm lg:mt-1 lg:text-base" aria-live="polite">
+          {online ? (
+            'Os dois resolvem a mesma fase, cada um na sua hora. Vence o menor tempo.'
+          ) : (
+            <strong>Sem internet. O duelo precisa de conexão; o solo funciona.</strong>
+          )}
         </p>
       </div>
       <label className="flex items-center gap-3 font-semibold">
@@ -126,7 +140,7 @@ function Lobby({ duel, settings, updateSettings, nav, initialCode }: Props & { d
           type="button"
           className={`action ${code ? '' : 'action-primary'}`}
           disabled={blocked}
-          onClick={() => duel.create(name, difficulty)}
+          onClick={() => duel.create(name, challenge)}
         >
           Criar sala
         </button>
@@ -135,7 +149,7 @@ function Lobby({ duel, settings, updateSettings, nav, initialCode }: Props & { d
           className="action"
           title="Entrar juntos encostando os aparelhos"
           disabled={blocked}
-          onClick={() => bump.start(difficulty)}
+          onClick={() => bump.start(challenge)}
         >
           Encostar
         </button>
@@ -145,7 +159,7 @@ function Lobby({ duel, settings, updateSettings, nav, initialCode }: Props & { d
           Voltar à sala {previous}
         </button>
       )}
-      <Notice text={duel.error} />
+      <Notice text={online ? duel.error : null} />
       </>
       )}
     </Layout>
@@ -220,6 +234,8 @@ function Bump({ state, onHit, onRetry, onEnter, onCancel }: BumpProps) {
 function Match({ duel, room, theme, nav }: { duel: DuelApi; room: RoomView; theme: Theme; nav: Nav }) {
   const { blocks, moves, reset, slide, undo } = usePlay(duel.pieces ? toBoard(duel.pieces) : [])
   const { status } = room.players[room.you]!
+  const nextMode = modeOf(room.nextLevel)
+  const nextDifficulty = difficultyIn(room.nextLevel)
   const opponent = room.players[1 - room.you]
   const playing = status === 'playing' && !room.finished && duel.pieces !== null
   const seconds = useClock(room.startedAt, playing)
@@ -310,13 +326,25 @@ function Match({ duel, room, theme, nav }: { duel: DuelApi; room: RoomView; them
       <Scoreboard room={room} connected={duel.connected} />
 
       {!room.rivalLeft && (
-        <div className="flex items-center gap-3 text-sm lg:text-base">
-          <span className="font-semibold">{room.finished ? 'Próximo nível' : 'Nível'}</span>
+        <div className="flex items-center gap-2 text-sm lg:text-base">
+          <select
+            aria-label={room.finished ? 'Próximo modo' : 'Modo'}
+            className="action px-1!"
+            value={nextMode}
+            disabled={!room.canPick}
+            onChange={(e) => duel.pickLevel(challengeOf(e.target.value as Mode, nextDifficulty))}
+          >
+            {Object.entries(MODES).map(([value, label]) => (
+              <option key={value} value={value} className="bg-white text-black">
+                {label}
+              </option>
+            ))}
+          </select>
           <LevelPicker
             className="grid flex-1"
-            value={room.nextLevel}
+            value={nextDifficulty}
             disabled={!room.canPick}
-            onChange={duel.pickLevel}
+            onChange={(level) => duel.pickLevel(challengeOf(nextMode, level))}
           />
         </div>
       )}
@@ -348,7 +376,9 @@ function Match({ duel, room, theme, nav }: { duel: DuelApi; room: RoomView; them
       {playing && (
         <>
           <p className="text-sm lg:text-base">
-            Leve a peça principal até a área tracejada.
+            {modeOf(room.level) === 'numbers'
+              ? 'Ponha os números de 1 a 15 em ordem.'
+              : 'Leve a peça principal até a área tracejada.'}
             <span className="hidden lg:inline"> Reiniciar volta as peças, mas o relógio continua.</span>
           </p>
           <div className="flex gap-2 *:flex-auto lg:mt-auto">

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import type { Mode } from './game/challenge'
 import type { Difficulty } from './game/solver'
 import { THEMES, type Theme } from './theme'
 
@@ -7,6 +8,7 @@ export interface Settings {
   /** Última personalização, preservada quando se volta a um tema pronto. */
   custom: Theme | null
   sound: boolean
+  mode: Mode
   difficulty: Difficulty
   solved: number
   /** Nome usado nos duelos. */
@@ -18,6 +20,7 @@ const DEFAULTS: Settings = {
   theme: THEMES[0],
   custom: null,
   sound: true,
+  mode: 'blocks',
   difficulty: 'easy',
   solved: 0,
   name: '',

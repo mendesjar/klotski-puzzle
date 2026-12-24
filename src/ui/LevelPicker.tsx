@@ -19,7 +19,7 @@ export function LevelPicker({ value, onChange, disabled, className = 'grid' }: P
           aria-pressed={level === value}
           disabled={disabled}
           onClick={() => level !== value && onChange(level)}
-          className={`action px-2! ${level === value ? 'opacity-100! ring-2 ring-(--shell-ink) ring-inset' : ''}`}
+          className={`action px-1! ${level === value ? 'opacity-100! ring-2 ring-(--shell-ink) ring-inset' : ''}`}
         >
           {name}
         </button>

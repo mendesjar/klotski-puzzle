@@ -15,6 +15,10 @@ export interface Piece extends Point {
   kind: Kind
   w: number
   h: number
+  /** Só no jogo dos números. */
+  number?: number
+  /** Presa ao tabuleiro: não anda nem é empurrada. */
+  fixed?: boolean
 }
 
 type Rect = Pick<Piece, 'x' | 'y' | 'w' | 'h'>
@@ -32,8 +36,12 @@ export function fits(rect: Rect, others: Rect[]) {
   )
 }
 
+export const hasNumbers = (pieces: Piece[]) => pieces.some((p) => p.number !== undefined)
+
 export const isSolved = (pieces: Piece[]) =>
-  pieces.some((p) => p.kind === 'hero' && p.x === GOAL.x && p.y === GOAL.y)
+  hasNumbers(pieces)
+    ? pieces.every((p) => p.number === undefined || p.y * COLS + p.x === p.number - 1)
+    : pieces.some((p) => p.kind === 'hero' && p.x === GOAL.x && p.y === GOAL.y)
 
 export const samePlace = (a: Rect, b: Rect) =>
   a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h
@@ -71,6 +79,7 @@ const shift = <T extends Point>(piece: T, { x, y }: Point, by: number): T => ({
 
 /** Todas as posições que a peça alcança deslizando ou empurrando, e os trechos entre elas. */
 export function trackFor(piece: Piece, pieces: Piece[]): Track {
+  if (piece.fixed) return { nodes: [{ x: piece.x, y: piece.y }], edges: [], pushes: [] }
   const others = pieces.filter((p) => p.id !== piece.id)
   const nodes: Point[] = [{ x: piece.x, y: piece.y }]
   const edges: [Point, Point][] = []
@@ -117,6 +126,7 @@ function advance(
     if (!fits(rect, [])) return null
     for (const other of others) {
       if (followers.some((f) => f.piece.id === other.id) || !overlaps(rect, other)) continue
+      if (other.fixed) return null
       followers.push({ piece: other, gap: step - 1 })
       moved.push(shift(other, direction, 1))
     }

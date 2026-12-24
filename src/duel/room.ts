@@ -1,4 +1,4 @@
-import { RANGES, type Difficulty } from '../game/solver'
+import { isChallenge, type Challenge } from '../game/challenge'
 
 /*
  * Não há servidor: cada navegador guarda a própria cópia da sala e é a única
@@ -16,7 +16,7 @@ export interface RunResult {
 
 interface Run {
   startedAt: number
-  level: Difficulty
+  level: Challenge
   result: RunResult | null
 }
 
@@ -25,7 +25,7 @@ export type SharedRun = RunResult | 'playing'
 
 /** Nível escolhido para as rodadas que ninguém começou. Vale a revisão maior. */
 interface Pick {
-  level: Difficulty
+  level: Challenge
   rev: number
 }
 
@@ -34,7 +34,7 @@ export interface Sync {
   name: string
   runs: SharedRun[]
   /** Nível em que cada partida de `runs` foi jogada. */
-  levels: Difficulty[]
+  levels: Challenge[]
   /** Ausente em versões antigas do jogo. */
   pick?: Pick
   /** Saiu da sala de vez. */
@@ -73,9 +73,9 @@ export interface RoundResult {
 export interface RoomView {
   code: string
   round: number
-  level: Difficulty
+  level: Challenge
   /** Nível da rodada que vem: a atual, se ainda não acabou, ou a seguinte. */
-  nextLevel: Difficulty
+  nextLevel: Challenge
   /** Ninguém começou a rodada que vem, então dá para trocar o nível dela. */
   canPick: boolean
   rivalLeft: boolean
@@ -94,11 +94,18 @@ export const MAX_NAME = 16
 export const CODE_LENGTH = 6
 /** Sem caracteres que se confundem ao ditar o código (0/O, 1/I). */
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
-/** A primeira letra do código diz o nível inicial da sala. */
-const LEVELS: Record<string, Difficulty> = { F: 'easy', M: 'medium', D: 'hard' }
+/** A primeira letra do código diz o modo e o nível iniciais da sala. */
+const LEVELS: Record<string, Challenge> = {
+  F: 'easy',
+  M: 'medium',
+  D: 'hard',
+  A: 'numbers-easy',
+  B: 'numbers-medium',
+  C: 'numbers-hard',
+}
 
-export function createCode(difficulty: Difficulty) {
-  const letter = Object.keys(LEVELS).find((l) => LEVELS[l] === difficulty)!
+export function createCode(level: Challenge) {
+  const letter = Object.keys(LEVELS).find((l) => LEVELS[l] === level)!
   const random = crypto.getRandomValues(new Uint8Array(CODE_LENGTH - 1))
   return letter + Array.from(random, (n) => ALPHABET[n % ALPHABET.length]).join('')
 }
@@ -106,13 +113,13 @@ export function createCode(difficulty: Difficulty) {
 export const isCode = (code: string) =>
   code.length === CODE_LENGTH && code[0] in LEVELS && [...code].every((c) => ALPHABET.includes(c))
 
-export const difficultyOf = (code: string) => LEVELS[code[0]]
+export const challengeIn = (code: string) => LEVELS[code[0]]
 
 /** Mesma semente, mesma fase: os dois a geram sem precisar conversar. */
 export const seedOf = (code: string, round: number) => `${code}-${round}`
 
 /** Nível da rodada: o de quem já a começou ou, se ninguém começou, o escolhido. */
-export const levelOf = (room: Room, round: number): Difficulty =>
+export const levelOf = (room: Room, round: number): Challenge =>
   room.runs[round - 1]?.level ?? room.rival?.levels[round - 1] ?? room.pick.level
 
 export const syncOf = ({ id, name, runs, pick }: Room): Sync => ({
@@ -132,9 +139,6 @@ const isSharedRun = (run: unknown): run is SharedRun => {
   return (ms === null || isAmount(ms)) && isAmount(moves)
 }
 
-const isLevel = (value: unknown): value is Difficulty =>
-  typeof value === 'string' && Object.hasOwn(RANGES, value)
-
 /** Confere o que chegou do outro navegador antes de usar. */
 export function parseSync(data: unknown): Sync | null {
   if (typeof data !== 'object' || data === null) return null
@@ -145,8 +149,8 @@ export function parseSync(data: unknown): Sync | null {
     id,
     name: name.slice(0, MAX_NAME) || 'Adversário',
     runs,
-    levels: Array.isArray(levels) && levels.every(isLevel) ? levels : [],
-    ...(pick && isLevel(pick.level) && isAmount(pick.rev) && { pick: { level: pick.level, rev: pick.rev } }),
+    levels: Array.isArray(levels) && levels.every(isChallenge) ? levels : [],
+    ...(pick && isChallenge(pick.level) && isAmount(pick.rev) && { pick: { level: pick.level, rev: pick.rev } }),
     ...(left === true && { left }),
   }
 }
@@ -171,7 +175,7 @@ export function mergeSync(room: Room, rival: Sync): Room {
 
 const upcoming = (room: Room, finished: boolean) => (finished ? room.round + 1 : room.round)
 
-export function pickLevel(room: Room, level: Difficulty): Room {
+export function pickLevel(room: Room, level: Challenge): Room {
   if (!viewOf(room).canPick) return room
   return { ...room, pick: { level, rev: room.pick.rev + 1 } }
 }
