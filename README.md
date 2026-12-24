@@ -12,14 +12,15 @@ Em **Personalizar** há temas prontos, e dá para mudar cores, ícones (inclusiv
 
 ## Duelo
 
-Em **Duelo**, crie uma sala e mande o link. Os dois resolvem a mesma fase, cada um na sua hora, e a rodada fecha quando ambos terminam: vence o menor tempo e o placar da sala soma um ponto.
+Em **Duelo**, crie uma sala e mande o link. Os dois resolvem a mesma fase, cada um na sua hora, e a rodada fecha quando ambos terminam, quando um desiste ou quando o relógio de um passa do tempo do outro: vence o menor tempo e o placar da sala soma um ponto.
 
 - A fase só aparece ao apertar **Começar**, já montada. Recarregar a página ou reiniciar as peças não zera o tempo.
-- Não há dicas. Desistir dá a rodada ao adversário.
+- Quem criou a sala pode jogar antes de o convidado entrar. Depois disso, só dá para começar com o adversário presente.
+- Não há dicas. Desistir encerra a rodada na hora, com vitória do adversário.
 - A dificuldade é escolhida ao criar a sala e vale para todas as rodadas.
 - O navegador guarda a sala. Para testar os dois jogadores no mesmo computador, abra o segundo em uma janela anônima.
 
-Não há servidor próprio: os navegadores se conectam direto (WebRTC), e o servidor público do [PeerJS](https://peerjs.com) só os apresenta. A fase sai do código da sala, então dá para jogar com o outro ausente; os tempos são trocados quando os dois estão com a sala aberta. Cada navegador mede o próprio tempo, então é um duelo entre amigos, sem proteção contra trapaça.
+Não há servidor próprio: os navegadores se conectam direto (WebRTC), e o servidor público do [PeerJS](https://peerjs.com) só os apresenta. A fase sai do código da sala, e os tempos são trocados quando os dois estão com a sala aberta. Cada navegador mede o próprio tempo, então é um duelo entre amigos, sem proteção contra trapaça.
 
 ## Publicar
 

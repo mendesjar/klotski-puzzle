@@ -4,6 +4,7 @@ import {
   createCode,
   difficultyOf,
   endRun,
+  expireRun,
   isCode,
   nextRound,
   parseSync,
@@ -57,6 +58,37 @@ describe('duelo', () => {
     bia = play(nextRound(bia), null)
     expect(viewOf(bia).players.map((p) => p?.score)).toEqual([2, 0])
     expect(viewOf(hear(ana, bia)).results).toEqual(viewOf(bia).results)
+  })
+
+  it('desistir encerra a rodada na hora, com vitória do outro', () => {
+    ana = hear(play(ana, null), bia)
+    for (const other of [bia, startRun(bia, 0)]) {
+      const view = viewOf(hear(other, ana))
+      expect(view.finished).toBe(true)
+      expect(view.results).toEqual([{ round: 1, winner: 1, runs: [{ ms: null, moves: 0 }, null] }])
+      expect(viewOf(hear(ana, other)).results).toEqual(view.results)
+    }
+    // Quem nem tinha começado segue normalmente na rodada seguinte.
+    bia = nextRound(hear(bia, ana))
+    expect(viewOf(bia)).toMatchObject({ round: 2, finished: false, startedAt: null })
+    bia = play(bia, 3000)
+    ana = hear(play(nextRound(ana), 5000), bia)
+    expect(viewOf(ana).players.map((p) => p?.score)).toEqual([0, 2])
+    // Sem adversário na sala, não há a quem dar a vitória ainda.
+    expect(viewOf(play(newRoom('host', 'Ana'), null)).finished).toBe(false)
+  })
+
+  it('encerra quando o relógio passa do tempo de quem já terminou', () => {
+    ana = play(ana, 5000)
+    const playing = hear(startRun(bia, 20_000), ana)
+    expect(expireRun(startRun(bia, 0), 1e9).runs[0].result).toBeNull()
+    expect(expireRun(playing, 25_000)).toBe(playing)
+    bia = expireRun(playing, 25_001)
+    expect(viewOf(bia)).toMatchObject({ finished: true, results: [{ winner: 0 }] })
+    expect(viewOf(hear(ana, bia)).results).toEqual(viewOf(bia).results)
+    // Desistência não vira prazo para o outro.
+    const alone = hear(startRun(newRoom('guest', 'Bia'), 0), play(newRoom('host', 'Ana'), null))
+    expect(expireRun(alone, 1e9)).toBe(alone)
   })
 
   it('empata com tempos iguais ou se os dois desistirem', () => {

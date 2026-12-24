@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { CODE_LENGTH, MAX_NAME, type RoomView, type RunResult } from '../duel/room'
+import { CODE_LENGTH, MAX_NAME, type RoomView, type RoundResult, type RunResult } from '../duel/room'
 import { lastRoom, useDuel } from '../duel/useDuel'
 import type { Point } from '../game/board'
 import { toBoard, usePlay } from '../game/usePlay'
@@ -126,12 +126,15 @@ function Match({ duel, room, theme, nav }: { duel: DuelApi; room: RoomView; them
   const { blocks, moves, reset, slide, undo } = usePlay(duel.pieces ? toBoard(duel.pieces) : [])
   const { status } = room.players[room.you]!
   const opponent = room.players[1 - room.you]
-  const playing = status === 'playing' && duel.pieces !== null
+  const playing = status === 'playing' && !room.finished && duel.pieces !== null
   const seconds = useClock(room.startedAt ?? 0, playing)
-  const winner = room.finished ? room.results.at(-1)!.winner : undefined
+  const outcome = room.finished ? room.results.at(-1)! : null
+  const winner = outcome?.winner
 
   const next = duel.next
-  const start = duel.busy ? undefined : duel.start
+  // Quem criou a sala pode jogar antes de alguém entrar; depois disso, só com o outro presente.
+  const waiting = !duel.connected && (opponent !== null || room.you === 1)
+  const start = duel.busy || waiting ? undefined : duel.start
   const restart = () => reset(toBoard(duel.pieces!))
 
   function handleSlide(id: string, to: Point) {
@@ -149,13 +152,13 @@ function Match({ duel, room, theme, nav }: { duel: DuelApi; room: RoomView; them
   if (playing) screen = <RunScreen moves={moves.length} seconds={seconds} />
   else {
     const [headline, detail] =
-      status === 'idle'
-        ? [`Rodada ${room.round}`, 'Aperte ○']
-        : status === 'playing'
-          ? ['Voltando', 'Aguarde']
-          : winner === undefined
-          ? [room.yourRun?.ms === null ? 'Desistiu' : 'Terminou!', 'Aguarde']
-          : [winner === null ? 'Empate' : winner === room.you ? 'Vitória!' : 'Derrota', 'Aperte ○']
+      winner !== undefined
+        ? [winner === null ? 'Empate' : winner === room.you ? 'Vitória!' : 'Derrota', 'Aperte ○']
+        : status === 'idle'
+          ? [`Rodada ${room.round}`, waiting ? 'Aguarde' : 'Aperte ○']
+          : status === 'playing'
+            ? ['Voltando', 'Aguarde']
+            : [room.yourRun?.ms === null ? 'Desistiu' : 'Terminou!', 'Aguarde']
     screen = (
       <div className="m-auto space-y-3 text-center">
         <div className="text-lg leading-none text-[#7dff8a]">{headline}</div>
@@ -190,15 +193,17 @@ function Match({ duel, room, theme, nav }: { duel: DuelApi; room: RoomView; them
     >
       <Scoreboard room={room} connected={duel.connected} />
 
-      {status === 'idle' && (
+      {status === 'idle' && !room.finished && (
         <>
-          <p className="text-sm lg:text-base">
-            <strong>Rodada {room.round}.</strong> A fase aparece quando você começar, e o relógio só para quando
-            resolver.
+          <p className="text-sm lg:text-base" aria-live="polite">
+            <strong>Rodada {room.round}.</strong>{' '}
+            {waiting
+              ? `${opponent?.name ?? 'Seu adversário'} não está na sala. Espere voltar para começar.`
+              : 'A fase aparece quando você começar, e o relógio só para quando resolver.'}
           </p>
           {!opponent && room.you === 0 && <Invite code={room.code} />}
           <button type="button" className="action action-primary" disabled={!start} onClick={start}>
-            Começar
+            {waiting ? 'Esperando o adversário' : 'Começar'}
           </button>
         </>
       )}
@@ -225,8 +230,10 @@ function Match({ duel, room, theme, nav }: { duel: DuelApi; room: RoomView; them
       {room.yourRun && !room.finished && (
         <>
           <p className="text-sm lg:text-base">
-            {describeRun(room.yourRun)} O vencedor sai quando {opponent?.name ?? 'seu adversário'} terminar e os dois
-            estiverem com a sala aberta.
+            {describeRun(room.yourRun)}{' '}
+            {room.yourRun.ms === null
+              ? 'A vitória fica com quem entrar na sala.'
+              : `O vencedor sai quando ${opponent?.name ?? 'seu adversário'} terminar e os dois estiverem com a sala aberta.`}
           </p>
           {!opponent && room.you === 0 && <Invite code={room.code} />}
         </>
@@ -235,11 +242,7 @@ function Match({ duel, room, theme, nav }: { duel: DuelApi; room: RoomView; them
       {room.finished && (
         <>
           <h2 className="text-lg font-bold lg:text-2xl">
-            {winner == null
-              ? 'Empate'
-              : winner === room.you
-                ? 'Você venceu a rodada'
-                : `${opponent!.name} venceu a rodada`}
+            {headlineOf(outcome!, room.you, opponent!.name)}
           </h2>
           <button type="button" className="action action-primary" onClick={next}>
             Próxima rodada
@@ -250,6 +253,14 @@ function Match({ duel, room, theme, nav }: { duel: DuelApi; room: RoomView; them
       {!playing && room.results.length > 0 && <Rounds room={room} />}
     </Layout>
   )
+}
+
+function headlineOf({ winner, runs }: RoundResult, you: number, rival: string) {
+  if (winner === null) return 'Empate'
+  const loser = runs[1 - winner]
+  const how = loser?.late ? 'venceu por tempo' : 'venceu a rodada'
+  if (winner !== you) return `${rival} ${how}`
+  return loser?.ms === null && !loser.late ? `${rival} desistiu. Você venceu!` : `Você ${how}`
 }
 
 const describeRun = ({ ms, moves }: RunResult) =>
@@ -270,7 +281,7 @@ function Scoreboard({ room, connected }: { room: RoomView; connected: boolean })
             <div className="truncate font-bold">{player?.name ?? 'Adversário'}</div>
             <div className="truncate text-xs opacity-75 lg:text-sm">
               {seat === room.you && 'Você · '}
-              {player ? STATUS[player.status] : seat === 0 ? 'Ausente' : 'Ainda não entrou'}
+              {player ? STATUS[room.finished ? 'done' : player.status] : seat === 0 ? 'Ausente' : 'Ainda não entrou'}
               {player && seat !== room.you && !connected && ' · Ausente'}
             </div>
           </div>
@@ -283,7 +294,7 @@ function Scoreboard({ room, connected }: { room: RoomView; connected: boolean })
 
 function Rounds({ room }: { room: RoomView }) {
   return (
-    <div className="max-h-20 overflow-y-auto text-sm lg:max-h-48 lg:text-base" tabIndex={0} aria-label="Rodadas anteriores">
+    <div className="max-h-12 overflow-y-auto text-sm lg:max-h-48 lg:text-base" tabIndex={0} aria-label="Rodadas anteriores">
       <table className="w-full table-fixed tabular-nums">
         <thead className="sr-only">
           <tr>
@@ -297,9 +308,9 @@ function Rounds({ room }: { room: RoomView }) {
           {room.results.toReversed().map(({ round, winner, runs }) => (
             <tr key={round}>
               <td className="py-0.5 opacity-75">Rodada {round}</td>
-              {runs.map(({ ms }, seat) => (
-                <td key={seat} className={`text-right ${winner === seat ? 'font-bold' : 'opacity-75'}`}>
-                  {ms === null ? 'Desistiu' : preciseTime(ms)}
+              {runs.map((run, seat) => (
+                <td key={seat} className={`text-right whitespace-nowrap ${winner === seat ? 'font-bold' : 'opacity-75'}`}>
+                  {!run ? 'Não terminou' : run.late ? 'Estourou' : run.ms === null ? 'Desistiu' : preciseTime(run.ms)}
                   <span aria-label={winner === seat ? 'venceu' : undefined}>{winner === seat ? ' ★' : ' ☆'}</span>
                 </td>
               ))}

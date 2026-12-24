@@ -7,9 +7,11 @@ import type { Difficulty } from '../game/solver'
  */
 
 export interface RunResult {
-  /** `null` quando o jogador desistiu. */
+  /** `null` quando o jogador desistiu ou passou do tempo do outro. */
   ms: number | null
   moves: number
+  /** Encerrada porque o relógio passou do tempo do adversário. */
+  late?: boolean
 }
 
 interface Run {
@@ -50,7 +52,8 @@ export interface RoundResult {
   round: number
   /** Assento do vencedor, ou `null` em caso de empate. */
   winner: number | null
-  runs: RunResult[]
+  /** `null` para quem não chegou a terminar porque o outro desistiu. */
+  runs: (RunResult | null)[]
 }
 
 export interface RoomView {
@@ -62,7 +65,7 @@ export interface RoomView {
   players: (PlayerView | null)[]
   startedAt: number | null
   yourRun: RunResult | null
-  /** Os dois já terminaram a rodada atual? */
+  /** A rodada atual já tem resultado? */
   finished: boolean
   results: RoundResult[]
 }
@@ -112,10 +115,13 @@ export function parseSync(data: unknown): Sync | null {
   return { id, name: name.slice(0, MAX_NAME) || 'Adversário', runs }
 }
 
-function winnerOf(runs: RunResult[]) {
-  const [a, b] = runs.map((run) => run.ms ?? Infinity)
-  if (a === b) return null
-  return a < b ? 0 : 1
+/** Fecha quando os dois terminam ou assim que um perde sem terminar. `undefined` = em aberto. */
+function winnerOf(runs: (RunResult | null)[]) {
+  const loser = runs.findIndex((run) => run?.ms === null)
+  if (loser < 0 && runs.includes(null)) return undefined
+  const [a, b] = runs.map((run) => run?.ms ?? Infinity)
+  if (a !== b) return a < b ? 0 : 1
+  return runs.includes(null) ? 1 - loser : null
 }
 
 export function viewOf(room: Room): RoomView {
@@ -125,11 +131,12 @@ export function viewOf(room: Room): RoomView {
   const theirs = room.rival?.runs ?? []
 
   const results: RoundResult[] = []
-  for (let i = 0; i < room.round; i++) {
-    const [a, b] = [mine[i], theirs[i]]
-    if (!a || !b || a === 'playing' || b === 'playing') break
-    const runs = seated(a, b)
-    results.push({ round: i + 1, winner: winnerOf(runs), runs })
+  const ended = (run: SharedRun | undefined) => (run && run !== 'playing' ? run : null)
+  for (let i = 0; room.rival && i < room.round; i++) {
+    const runs = seated(ended(mine[i]), ended(theirs[i]))
+    const winner = winnerOf(runs)
+    if (winner === undefined) break
+    results.push({ round: i + 1, winner, runs })
   }
 
   const player = (seat: number, name: string, run: SharedRun | undefined): PlayerView => ({
@@ -158,6 +165,22 @@ export function startRun(room: Room, now: number): Room {
   return { ...room, runs: [...room.runs, { startedAt: now, result: null }] }
 }
 
+/** Instante em que a partida atual já não pode mais ser vencida, se houver. */
+export function deadlineOf(room: Room): number | null {
+  const run = room.runs[room.round - 1]
+  const theirs = room.rival?.runs[room.round - 1]
+  if (!run || run.result || !theirs || theirs === 'playing' || theirs.ms === null) return null
+  return run.startedAt + theirs.ms
+}
+
+/** Encerra a partida se o relógio já passou do tempo do adversário. */
+export function expireRun(room: Room, now: number): Room {
+  const deadline = deadlineOf(room)
+  if (deadline === null || now <= deadline) return room
+  const run = { ...room.runs[room.round - 1], result: { ms: null, moves: 0, late: true } }
+  return { ...room, runs: room.runs.with(room.round - 1, run) }
+}
+
 /** Fecha a partida atual. `moves` nulo significa desistência. */
 export function endRun(room: Room, now: number, moves: number | null): Room {
   const run = room.runs[room.round - 1]
@@ -166,5 +189,9 @@ export function endRun(room: Room, now: number, moves: number | null): Room {
   return { ...room, runs: room.runs.with(room.round - 1, { ...run, result }) }
 }
 
-export const nextRound = (room: Room): Room =>
-  viewOf(room).finished ? { ...room, round: room.round + 1 } : room
+export function nextRound(room: Room): Room {
+  if (!viewOf(room).finished) return room
+  // Se o outro desistiu antes de você começar, a rodada ainda ocupa seu lugar na lista.
+  const { runs } = startRun(room, 0)
+  return { ...room, runs, round: room.round + 1 }
+}

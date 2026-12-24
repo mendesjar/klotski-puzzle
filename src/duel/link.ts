@@ -92,6 +92,12 @@ export function openLink(code: string, role: Role, { outgoing, receive, onStatus
     else if (role === 'guest') dial()
   }
 
+  // Avisa a saída na hora; se a página voltar do cache, o pulso religa.
+  const leave = () => {
+    if (connection) lose()
+  }
+  window.addEventListener('pagehide', leave)
+
   const first = setTimeout(pulse)
   const timer = setInterval(pulse, TICK)
   return {
@@ -99,6 +105,7 @@ export function openLink(code: string, role: Role, { outgoing, receive, onStatus
     announce: () => void connection?.send(outgoing()),
     close() {
       stopped = true
+      window.removeEventListener('pagehide', leave)
       clearTimeout(first)
       clearInterval(timer)
       peer?.destroy()

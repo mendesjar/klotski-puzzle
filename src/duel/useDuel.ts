@@ -5,8 +5,10 @@ import { generateStage } from '../game/solverClient'
 import { openLink } from './link'
 import {
   createCode,
+  deadlineOf,
   difficultyOf,
   endRun,
+  expireRun,
   isCode,
   nextRound,
   parseSync,
@@ -105,6 +107,15 @@ export function useDuel(initialCode: string | null) {
   // Só as próprias partidas interessam ao outro lado.
   const runs = room?.runs
   useEffect(() => link.current?.announce(), [runs])
+
+  // Com o tempo do adversário conhecido, a rodada acaba quando o relógio o ultrapassa.
+  const deadline = room && deadlineOf(room)
+  useEffect(() => {
+    if (deadline === null) return
+    const expire = () => setRoom((r) => r && expireRun(r, Date.now()))
+    const timer = setTimeout(expire, Math.max(0, deadline - Date.now() + 1))
+    return () => clearTimeout(timer)
+  }, [deadline])
 
   // Ao voltar para uma partida em andamento, refaz a fase a partir da semente.
   const round = room?.round
