@@ -5,6 +5,7 @@ import { generateStage } from '../game/solverClient'
 import { playEmote } from '../sound'
 import { EMOTE_LIFETIME, parseEmote, type Emote, type EmoteId } from './emotes'
 import { openLink } from './link'
+import type { Match } from './meeting'
 import {
   createCode,
   deadlineOf,
@@ -218,6 +219,8 @@ export function useDuel(initialCode: string | null) {
     },
     pickLevel: (next: Difficulty) => setRoom((r) => r && pickLevel(r, next)),
     create: (name: string, difficulty: Difficulty) => enter(createCode(difficulty), 'host', name),
+    /** Entra numa sala combinada na hora pelos dois aparelhos. */
+    meet: ({ code, role }: Match, name: string) => enter(code, role, name),
     join(newCode: string, name: string) {
       if (!isCode(newCode)) setError('Código inválido. Confira com quem criou a sala.')
       else if (savedRoom(newCode)) resume(newCode)

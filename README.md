@@ -16,6 +16,7 @@ Em **Duelo**, crie uma sala e mande o link. Os dois resolvem a mesma fase, cada 
 
 - A fase já aparece montada, e o relógio de cada um começa quando ele arrasta a primeira peça. Recarregar a página ou reiniciar as peças não zera o tempo.
 - Quem criou a sala pode jogar antes de o convidado entrar. Depois disso, só dá para começar com o adversário presente.
+- **Encostar** dispensa o código: os dois abrem essa opção e batem um celular no outro. Cada um vê um desenho e, se forem iguais, é só confirmar. Sem sensor de movimento, basta apertar **Tocar juntos** ao mesmo tempo. O iPhone pede permissão para o sensor e não vibra, porque o Safari não permite.
 - Não há dicas. Desistir encerra a rodada na hora, com vitória do adversário.
 - O nível pode ser trocado por qualquer um dos dois até alguém começar a rodada. A troca aparece para ambos.
 - Os emojis na lateral direita aparecem animados na tela do adversário, com som e vibração.
@@ -41,7 +42,7 @@ O build é estático: qualquer hospedagem de arquivos serve. Na Vercel, basta im
 
 - `src/game/board.ts`: regras, colisão e encaixe magnético.
 - `src/game/solver.ts`: sorteio de fases (sempre com solução), mínimo de movimentos e dicas. Roda num Web Worker.
-- `src/duel/room.ts`: rodadas, tempos e placar do duelo. `link.ts` cuida da conexão.
+- `src/duel/room.ts`: rodadas, tempos e placar do duelo. `link.ts` cuida da conexão, e `meeting.ts` junta quem encosta os aparelhos.
 - `src/screens/`: telas Solo e Duelo.
 - `src/theme.ts`: temas prontos. Para criar outro, acrescente um item a `THEMES`.
 - `src/ui/pixelIcons.ts`: ícones 8x8.

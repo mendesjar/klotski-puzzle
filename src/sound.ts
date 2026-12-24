@@ -49,3 +49,23 @@ export function playEmote(strong: boolean) {
   tone(660, 0, 0.09, 0.09, 'triangle')
   tone(strong ? 440 : 990, 0.09, 0.14, 0.09, 'triangle')
 }
+
+/** Há outro aparelho procurando. Devolve por quanto tempo (ms) este vai tremer. */
+export function playNearby() {
+  navigator.vibrate?.(60)
+  if (enabled) tone(330, 0, 0.12, 0.05, 'sine')
+  return 180
+}
+
+/** Este aparelho sentiu a batida. */
+export function playBump() {
+  navigator.vibrate?.(30)
+  if (enabled) tone(150, 0, 0.12, 0.25, 'sine')
+}
+
+/** Os dois se encontraram. */
+export function playFound() {
+  navigator.vibrate?.([80, 40, 160])
+  if (!enabled) return
+  ;[523, 784, 1047].forEach((note, i) => tone(note, i * 0.08, 0.2, 0.08, 'square'))
+}

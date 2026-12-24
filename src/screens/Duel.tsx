@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { CODE_LENGTH, MAX_NAME, type RoomView, type RoundResult, type RunResult } from '../duel/room'
+import { useBump, type BumpState } from '../duel/useBump'
 import { lastRoom, useDuel } from '../duel/useDuel'
 import type { Point } from '../game/board'
 import { toBoard, usePlay } from '../game/usePlay'
 import type { Settings } from '../settings'
 import { playDraw, playLoss, playWin } from '../sound'
 import type { Theme } from '../theme'
+import { BumpStage } from '../ui/BumpStage'
 import { RunScreen } from '../ui/Device'
 import { DifficultySelect } from '../ui/DifficultySelect'
 import { countMoves, preciseTime } from '../ui/format'
@@ -44,12 +46,16 @@ function Lobby({ duel, settings, updateSettings, nav, initialCode }: Props & { d
   const [previous] = useState(lastRoom)
   const { name, difficulty } = settings
   const blocked = !name.trim()
+  const bump = useBump()
 
   return (
     <Layout
       nav={nav()}
       title="Duelo"
-      screen={<span className="m-auto text-center leading-tight">Duelo de dois</span>}
+      overlay={bump.state && <BumpStage state={bump.state} />}
+      screen={
+        <span className="m-auto text-center leading-tight">{bump.state ? bumpScreen(bump.state) : 'Duelo de dois'}</span>
+      }
       pad={{
         up: { label: 'Sem função aqui' },
         down: { label: 'Sem função aqui' },
@@ -67,6 +73,16 @@ function Lobby({ duel, settings, updateSettings, nav, initialCode }: Props & { d
         onSlide: ignore,
       }}
     >
+      {bump.state ? (
+        <Bump
+          state={bump.state}
+          onHit={bump.hit}
+          onRetry={() => bump.start(difficulty)}
+          onEnter={() => duel.meet(bump.state!.match!, name)}
+          onCancel={bump.stop}
+        />
+      ) : (
+      <>
       <div>
         <h2 className="hidden text-2xl font-bold lg:block">Duelo</h2>
         <p className="text-sm lg:mt-1 lg:text-base">
@@ -104,7 +120,7 @@ function Lobby({ duel, settings, updateSettings, nav, initialCode }: Props & { d
           Entrar na sala
         </button>
       </form>
-      <div className="flex gap-2 *:flex-1">
+      <div className="flex gap-2 *:min-w-0 *:flex-auto">
         <DifficultySelect value={difficulty} onChange={(d) => updateSettings({ difficulty: d })} />
         <button
           type="button"
@@ -114,6 +130,15 @@ function Lobby({ duel, settings, updateSettings, nav, initialCode }: Props & { d
         >
           Criar sala
         </button>
+        <button
+          type="button"
+          className="action"
+          title="Entrar juntos encostando os aparelhos"
+          disabled={blocked}
+          onClick={() => bump.start(difficulty)}
+        >
+          Encostar
+        </button>
       </div>
       {previous && previous !== code && (
         <button type="button" className="action" onClick={() => duel.resume(previous)}>
@@ -121,7 +146,74 @@ function Lobby({ duel, settings, updateSettings, nav, initialCode }: Props & { d
         </button>
       )}
       <Notice text={duel.error} />
+      </>
+      )}
     </Layout>
+  )
+}
+
+function bumpScreen({ count, waiting, match }: BumpState) {
+  if (match) return 'Achei!'
+  if (count === null) return 'Ligando…'
+  if (waiting) return 'Toc!'
+  return count > 1 ? 'Encostem!' : 'À procura'
+}
+
+function bumpHelp({ count, trouble, sensor, waiting, miss }: BumpState) {
+  if (count === null)
+    return trouble ? 'A conexão está ocupada. Tentando de novo; se demorar, use o código da sala.' : 'Conectando…'
+  if (waiting) return 'Batida sentida. Procurando o outro aparelho…'
+  if (count < 2) return 'Abra esta mesma tela no outro aparelho.'
+  if (miss === 'alone') return 'Só um aparelho sentiu. Tentem de novo, um pouco mais forte.'
+  if (miss === 'crowd') return 'Mais gente bateu ao mesmo tempo. Tentem de novo.'
+  return sensor
+    ? 'Tem alguém procurando! Encostem os aparelhos com uma batidinha.'
+    : 'Tem alguém procurando! Aperte o botão no instante em que o outro bater ou apertar.'
+}
+
+interface BumpProps {
+  state: BumpState
+  onHit: () => void
+  onRetry: () => void
+  onEnter: () => void
+  onCancel: () => void
+}
+
+/** Painel de quem está juntando os aparelhos. */
+function Bump({ state, onHit, onRetry, onEnter, onCancel }: BumpProps) {
+  if (state.match)
+    return (
+      <>
+        <p className="text-sm lg:text-base" aria-live="polite">
+          <strong>O desenho e a cor são iguais nos dois aparelhos?</strong> Então é a mesma sala.
+        </p>
+        <div className="flex gap-2 *:flex-1">
+          <button type="button" className="action" onClick={onRetry}>
+            Não, tentar de novo
+          </button>
+          <button type="button" className="action action-primary" onClick={onEnter}>
+            Sim, entrar
+          </button>
+        </div>
+      </>
+    )
+  return (
+    <>
+      <p className="min-h-10 text-sm lg:text-base" aria-live="polite">
+        {bumpHelp(state)}
+      </p>
+      <button
+        type="button"
+        className={`action py-3! ${state.sensor ? '' : 'action-primary'}`}
+        disabled={!state.count || state.count < 2 || state.waiting}
+        onClick={onHit}
+      >
+        {state.sensor ? 'Não sentiu? Toquem juntos aqui' : 'Tocar juntos'}
+      </button>
+      <button type="button" className="action" onClick={onCancel}>
+        Cancelar
+      </button>
+    </>
   )
 }
 
