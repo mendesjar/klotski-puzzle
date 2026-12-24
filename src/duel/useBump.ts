@@ -64,7 +64,8 @@ export function useBump() {
     })
 
     function hit() {
-      if (!meeting.hit()) return
+      // Sem mais ninguém ligado, não há com quem formar par.
+      if (!count || count < 2 || !meeting.hit()) return
       playBump()
       patch({ waiting: true, miss: null })
     }

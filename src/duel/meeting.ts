@@ -118,16 +118,20 @@ async function openLine(slot: number | null): Promise<Line> {
   return new Promise((resolve, reject) => {
     const peer = slot === null ? new Peer() : new Peer(hubId(slot))
     const line: Line = { peer, slot, onCall: refuse, onFail: () => {} }
+    let opened = false
     const fail = (reason: string) => {
+      if (opened) return line.onFail()
       peer.destroy()
       reject(new Error(reason))
-      line.onFail()
     }
-    peer.on('open', () => resolve(line))
+    peer.on('open', () => {
+      opened = true
+      resolve(line)
+    })
     peer.on('connection', (caller) => line.onCall(caller))
     // Chamar um endereço vazio também gera erro, mas não derruba a linha.
-    peer.on('error', ({ type }) => type !== 'peer-unavailable' && fail(type))
-    peer.on('disconnected', () => !peer.destroyed && fail('disconnected'))
+    peer.on('error', ({ type }) => type !== 'peer-unavailable' && !peer.open && fail(type))
+    peer.on('disconnected', () => fail('disconnected'))
   })
 }
 
@@ -160,6 +164,8 @@ export function openMeeting(level: Difficulty, { onCount, onVerdict }: Handlers)
   let sendHit: (() => void) | null = null
   /** Despede-se de quem está ligado a este aparelho. */
   let hangUp: (() => void) | null = null
+  /** Já há ligação direta com alguém: o PeerJS pode cair sem fazer falta. */
+  let linked = () => false
   let timers: ReturnType<typeof setTimeout>[] = []
 
   /** Abandona o papel atual. O que ainda chegar dele é ignorado por `live`. */
@@ -170,6 +176,7 @@ export function openMeeting(level: Difficulty, { onCount, onVerdict }: Handlers)
     sendHit = null
     hangUp?.()
     hangUp = null
+    linked = () => false
     if (line) line.onCall = refuse
     return () => !stopped && current === attempt
   }
@@ -185,14 +192,17 @@ export function openMeeting(level: Difficulty, { onCount, onVerdict }: Handlers)
   function adopt(next: Line) {
     line = next
     next.onFail = () => {
-      if (line !== next) return
-      line = null
-      if (!stopped) fail()
+      if (line === next && !stopped && !linked()) fail()
     }
   }
 
   async function enter() {
     const live = begin()
+    if (line && !line.peer.open) {
+      const { peer } = line
+      line = null
+      setTimeout(() => peer.destroy(), BYE_DELAY)
+    }
     if (!line) {
       const next = takeKept() ?? (await openLine(null).catch(() => null))
       if (!live()) return next && keep(next)
@@ -245,7 +255,9 @@ export function openMeeting(level: Difficulty, { onCount, onVerdict }: Handlers)
       onCount(count, false)
     }
     const drop = (guest: DataConnection) => {
-      if (guests.delete(guest) && live()) tell()
+      if (!guests.delete(guest) || !live()) return
+      if (guests.size || self.peer.open) tell()
+      else retry()
     }
 
     self.onCall = (guest) => {
@@ -263,6 +275,7 @@ export function openMeeting(level: Difficulty, { onCount, onVerdict }: Handlers)
       })
       guest.on('close', () => drop(guest))
     }
+    linked = () => guests.size > 0
     sendHit = () => collect(self, level, (verdict) => !stopped && onVerdict(verdict))
     hangUp = () => {
       const all = [...guests.keys()]
@@ -283,6 +296,7 @@ export function openMeeting(level: Difficulty, { onCount, onVerdict }: Handlers)
 
     // Dois podem assumir ao mesmo tempo: vale o de endereço menor, e o outro se junta a ele.
     function yieldToLower() {
+      if (!self.peer.open) return
       const lower = allSlots.slice(0, slot)
       const cancel = scan(self, lower, (hub, count) => (live() ? join(hub, count) : hub.close()))
       timers.push(setTimeout(cancel, RESCAN - 500), setTimeout(yieldToLower, RESCAN))
@@ -297,6 +311,7 @@ export function openMeeting(level: Difficulty, { onCount, onVerdict }: Handlers)
     failures = 0
     let heardAt = Date.now()
     hangUp = () => hub.close()
+    linked = () => true
     sendHit = () => void hub.send({ hit: level })
     timers.push(
       setInterval(() => {

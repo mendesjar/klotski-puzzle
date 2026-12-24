@@ -5,6 +5,7 @@ import type { Role, Sync } from './room'
 const TICK = 4000
 const DIAL_TIMEOUT = 12_000
 const SILENCE_LIMIT = 14_000
+const MAX_BACKOFF = 60_000
 const FULL = 'full'
 
 const hostId = (code: string) => `klotski-duel-${code}`
@@ -30,6 +31,8 @@ export function openLink(code: string, role: Role, { outgoing, receive, onStatus
   let dialedAt = 0
   let heardAt = 0
   let lingering = false
+  let failures = 0
+  let retryAt = 0
 
   function lose() {
     connection?.close()
@@ -67,15 +70,20 @@ export function openLink(code: string, role: Role, { outgoing, receive, onStatus
     if (stopped || peer) return
     const current = role === 'host' ? new Peer(hostId(code)) : new Peer()
     peer = current
-    current.on('open', () => role === 'guest' && dial())
+    current.on('open', () => {
+      failures = 0
+      if (role === 'guest') dial()
+    })
     current.on('connection', listen)
     current.on('error', ({ type }) => {
       // Quem criou a sala está com a página fechada: tenta de novo no próximo pulso.
       if (type === 'peer-unavailable') dialedAt = 0
-      else if (peer === current) {
+      // Com os dois já ligados, o servidor pode cair sem fazer falta.
+      else if (peer === current && !connection) {
         peer = null
         current.destroy()
-        if (connection) lose()
+        // Insistir sem pausa faz o servidor público bloquear a rede inteira.
+        retryAt = Date.now() + Math.min(TICK * 2 ** failures++, MAX_BACKOFF) - TICK
       }
     })
   }
@@ -89,8 +97,11 @@ export function openLink(code: string, role: Role, { outgoing, receive, onStatus
   function pulse() {
     if (connection && Date.now() - heardAt > SILENCE_LIMIT) lose()
     if (connection) void connection.send(outgoing())
+    if (!peer && Date.now() < retryAt) return
     if (!peer) register().catch(() => {}) // Sem internet: o próximo pulso tenta outra vez.
-    else if (peer.disconnected && !peer.destroyed) peer.reconnect()
+    else if (peer.disconnected && !peer.destroyed) {
+      if (!connection) peer.reconnect()
+    }
     else if (role === 'guest') dial()
   }
 
