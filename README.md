@@ -5,7 +5,7 @@ Quebra-cabeça de deslizar peças, inspirado nos consoles magnéticos de Klotski
 ## Como se joga
 
 1. O visor mostra uma fase sorteada. Arraste as peças da bandeja e monte o mesmo padrão no tabuleiro. Elas se encaixam como ímãs. Toque numa peça dupla para girá-la, ou aperte `R` com ela na mão.
-2. Com o padrão completo, aperte ○ para começar.
+2. Com o padrão completo, a fase está valendo: o relógio começa quando você arrastar a primeira peça.
 3. Deslize as peças pelas duas casas livres até a peça principal cobrir a área tracejada, embaixo no centro. Com uma peça em foco, as setas do teclado também a movem.
 
 Em **Personalizar** há temas prontos, e dá para mudar cores, ícones (inclusive emoji) e o texto das peças. As escolhas ficam salvas no navegador.
@@ -14,7 +14,7 @@ Em **Personalizar** há temas prontos, e dá para mudar cores, ícones (inclusiv
 
 Em **Duelo**, crie uma sala e mande o link. Os dois resolvem a mesma fase, cada um na sua hora, e a rodada fecha quando ambos terminam, quando um desiste ou quando o relógio de um passa do tempo do outro: vence o menor tempo e o placar da sala soma um ponto.
 
-- A fase só aparece ao apertar **Começar**, já montada. Recarregar a página ou reiniciar as peças não zera o tempo.
+- A fase já aparece montada, e o relógio de cada um começa quando ele arrasta a primeira peça. Recarregar a página ou reiniciar as peças não zera o tempo.
 - Quem criou a sala pode jogar antes de o convidado entrar. Depois disso, só dá para começar com o adversário presente.
 - Não há dicas. Desistir encerra a rodada na hora, com vitória do adversário.
 - O nível pode ser trocado por qualquer um dos dois até alguém começar a rodada. A troca aparece para ambos.

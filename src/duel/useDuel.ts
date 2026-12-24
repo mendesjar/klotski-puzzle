@@ -77,7 +77,6 @@ export function useDuel(initialCode: string | null) {
   const [stage, setStage] = useState<{ key: string; pieces: Piece[] } | null>(null)
   const [connected, setConnected] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
   const [emotes, setEmotes] = useState<Emote[]>([])
   const emoteCount = useRef(0)
   const latest = useRef(room)
@@ -93,7 +92,6 @@ export function useDuel(initialCode: string | null) {
   const role = room?.role
   const level = room && levelOf(room, room.round)
   const stageKey = room && level && keyOf(room.code, room.round, level)
-  const started = room !== null && room.runs.length >= room.round
 
   useEffect(() => {
     latest.current = room
@@ -151,10 +149,10 @@ export function useDuel(initialCode: string | null) {
     return () => clearTimeout(timer)
   }, [deadline])
 
-  // Ao voltar para uma partida em andamento, refaz a fase a partir da semente.
+  // A fase sai da semente, então aparece igual para os dois antes mesmo de começarem.
   const round = room?.round
   useEffect(() => {
-    if (!code || !round || !level || !started || stage?.key === stageKey) return
+    if (!code || !round || !level || stage?.key === stageKey) return
     let active = true
     void generate(code, round, level).then(
       ({ pieces }) => active && setStage({ key: keyOf(code, round, level), pieces }),
@@ -162,7 +160,7 @@ export function useDuel(initialCode: string | null) {
     return () => {
       active = false
     }
-  }, [code, round, level, started, stage, stageKey])
+  }, [code, round, level, stage, stageKey])
 
   function open(next: Room) {
     showInUrl(next.code)
@@ -187,15 +185,10 @@ export function useDuel(initialCode: string | null) {
     if (saved) open(saved)
   }
 
-  /** O relógio só dispara com a fase pronta, para o sorteio não custar tempo. */
-  async function start() {
-    if (!room || !level) return
-    setBusy(true)
-    const { pieces } = await generate(room.code, room.round, level)
-    setStage({ key: keyOf(room.code, room.round, level), pieces })
-    // Se o outro trocou o nível durante o sorteio, não começa: o jogador vê e aperta de novo.
-    setRoom((r) => (r && levelOf(r, r.round) === level ? startRun(r, Date.now()) : r))
-    setBusy(false)
+  /** Chamado quando a primeira peça é arrastada: é aí que o relógio dispara. */
+  function start() {
+    const now = Date.now()
+    setRoom((r) => r && startRun(r, now))
   }
 
   function leave() {
@@ -212,11 +205,10 @@ export function useDuel(initialCode: string | null) {
 
   return {
     room: room && viewOf(room),
-    pieces: started && stage?.key === stageKey ? stage!.pieces : null,
+    pieces: stage && stage.key === stageKey ? stage.pieces : null,
     connected,
     emotes,
     error,
-    busy,
     resume,
     start,
     leave,

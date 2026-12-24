@@ -35,6 +35,8 @@ interface Props {
   /** `null` em `at` devolve a peça à bandeja. */
   onPlace: (piece: Piece, at: Point | null) => void
   onRotate: (id: string) => void
+  /** Uma peça que tem para onde ir começou a ser arrastada. */
+  onDrag?: () => void
   onSlide: (id: string, to: Point) => void
 }
 
@@ -81,7 +83,7 @@ const place = (rect: { x: number; y: number; w: number; h: number }) => ({
   height: `${(rect.h / ROWS) * 100}%`,
 })
 
-export function Board({ blocks, mode, theme, tray, hint, onPlace, onRotate, onSlide }: Props) {
+export function Board({ blocks, mode, theme, tray, hint, onPlace, onRotate, onDrag, onSlide }: Props) {
   const board = useRef<HTMLDivElement>(null)
   const grab = useRef<Grab | null>(null)
   const [metrics, setMetrics] = useState<Metrics | null>(null)
@@ -157,8 +159,12 @@ export function Board({ blocks, mode, theme, tray, hint, onPlace, onRotate, onSl
     const g = grab.current
     if (!g) return
     g.last = { x: event.clientX, y: event.clientY }
-    g.moved ||= Math.hypot(g.last.x - g.start.x, g.last.y - g.start.y) > TAP_DISTANCE
-    if (g.moved) follow(g)
+    if (!g.moved) {
+      if (Math.hypot(g.last.x - g.start.x, g.last.y - g.start.y) <= TAP_DISTANCE) return
+      g.moved = true
+      if (g.track && g.track.nodes.length > 1) onDrag?.()
+    }
+    follow(g)
   }
 
   function release() {
@@ -196,6 +202,7 @@ export function Board({ blocks, mode, theme, tray, hint, onPlace, onRotate, onSl
     const to = { x: block.x + arrow[0], y: block.y + arrow[1] }
     if (trackFor(block, blocks).nodes.some((n) => n.x === to.x && n.y === to.y)) {
       playSnap()
+      onDrag?.()
       onSlide(block.id, to)
     }
   }
@@ -204,8 +211,10 @@ export function Board({ blocks, mode, theme, tray, hint, onPlace, onRotate, onSl
   const hinted = hint && blocks.find((b) => b.x === hint.from.x && b.y === hint.from.y)
 
   return (
-    <div onContextMenu={(e) => e.preventDefault()}
-      className="well mx-auto touch-none w-fit rounded-[calc(var(--cell)*0.22)] p-1.5">
+    <div
+      onContextMenu={(e) => e.preventDefault()}
+      className="well mx-auto w-fit touch-none rounded-[calc(var(--cell)*0.22)] p-1.5"
+    >
       <div
         ref={board}
         className="relative"

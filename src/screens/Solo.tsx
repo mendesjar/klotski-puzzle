@@ -34,8 +34,9 @@ export function Solo({ settings, updateSettings, nav }: Props) {
   const [stage, setStage] = useState<Stage | null>(null)
   const { blocks, setBlocks, moves: history, reset, slide, undo } = usePlay()
   const [hint, setHint] = useState<{ hint: Hint; blocks: Block[] } | null>(null)
-  const [startedAt, setStartedAt] = useState(0)
-  const seconds = useClock(startedAt, phase === 'playing')
+  /** `null` até a primeira peça ser arrastada. */
+  const [startedAt, setStartedAt] = useState<number | null>(null)
+  const seconds = useClock(startedAt, phase === 'playing' && startedAt !== null)
   const [tray, setTray] = useState<HTMLElement | null>(null)
   const request = useRef(0)
 
@@ -59,14 +60,17 @@ export function Solo({ settings, updateSettings, nav }: Props) {
     void loadStage(level)
   }
 
-  function start() {
-    reset(toBoard(stage!.pieces))
-    setStartedAt(Date.now())
+  /** Deixa a fase pronta para jogar; o relógio espera o primeiro arrasto. */
+  function play(assembled = toBoard(stage!.pieces)) {
+    reset(assembled)
+    setStartedAt(null)
     setPhase('playing')
   }
 
   function placeBlock(piece: Piece, at: Point | null) {
-    setBlocks((all) => all.map((b) => (b.id === piece.id ? { ...piece, ...at, placed: at !== null } : b)))
+    const next = blocks.map((b) => (b.id === piece.id ? { ...piece, ...at, placed: at !== null } : b))
+    if (matchesPattern(next.filter((b) => b.placed), stage!.pieces)) play(next)
+    else setBlocks(next)
   }
 
   function rotate(id: string) {
@@ -95,7 +99,6 @@ export function Solo({ settings, updateSettings, nav }: Props) {
   }
 
   const placed = blocks.filter((b) => b.placed)
-  const ready = phase === 'setup' && stage !== null && matchesPattern(placed, stage.pieces)
   const activeHint = phase === 'playing' && hint?.blocks === blocks ? hint.hint : null
   const moves = history.length
   const level = DIFFICULTIES.findIndex(([d]) => d === difficulty)
@@ -104,12 +107,12 @@ export function Solo({ settings, updateSettings, nav }: Props) {
 
   const cancelAction =
     phase === 'playing'
-      ? { label: 'Reiniciar fase', run: start }
+      ? { label: 'Reiniciar fase', run: () => play() }
       : { label: 'Sortear outra fase', run: phase === 'loading' ? undefined : () => draw() }
   const confirmAction =
     phase === 'won'
       ? { label: 'Próxima fase', run: () => draw() }
-      : { label: 'Começar', run: ready ? start : undefined }
+      : { label: 'Montar para mim', run: phase === 'setup' ? () => play() : undefined }
   const shiftLevel = (step: number) => {
     const target = DIFFICULTIES[level + step]
     return target && phase !== 'loading' ? () => draw(target[0]) : undefined
@@ -132,13 +135,9 @@ export function Solo({ settings, updateSettings, nav }: Props) {
               <div className="min-h-0 flex-1">
                 <Pattern pattern={stage.pieces} blocks={blocks} />
               </div>
-              {ready ? (
-                <span className="text-[#7dff8a]">Aperte ○</span>
-              ) : (
-                <span>
-                  {placed.length}/{blocks.length} peças
-                </span>
-              )}
+              <span>
+                {placed.length}/{blocks.length} peças
+              </span>
             </>
           )}
           {phase === 'playing' && <RunScreen moves={moves} seconds={seconds} />}
@@ -171,6 +170,7 @@ export function Solo({ settings, updateSettings, nav }: Props) {
         hint: activeHint,
         onPlace: placeBlock,
         onRotate: rotate,
+        onDrag: () => setStartedAt((at) => at ?? Date.now()),
         onSlide: handleSlide,
       }}
     >
@@ -182,14 +182,13 @@ export function Solo({ settings, updateSettings, nav }: Props) {
             style={{ aspectRatio: `${TRAY_COLS} / ${TRAY_ROWS}` }}
           />
           <div>
-            <h2 className="hidden text-2xl font-bold lg:block">{ready ? 'Tudo no lugar' : 'Monte a fase'}</h2>
+            <h2 className="hidden text-2xl font-bold lg:block">Monte a fase</h2>
             <p className="text-center text-xs min-[350px]:text-sm lg:hidden">
-              {ready ? 'Tudo no lugar. Pode começar!' : 'Copie o padrão. Toque na peça dupla para girar.'}
+              Copie o padrão. Toque na peça dupla para girar.
             </p>
             <p className="mt-1 hidden lg:block">
-              {ready
-                ? 'Comece quando quiser. O relógio dispara no início.'
-                : 'Arraste as peças para o tabuleiro e copie o padrão do visor. Toque numa peça dupla para girar, ou aperte R com ela na mão.'}
+              Arraste as peças para o tabuleiro e copie o padrão do visor. Toque numa peça dupla para girar, ou
+              aperte R com ela na mão.
             </p>
           </div>
           <LevelPicker
@@ -208,20 +207,9 @@ export function Solo({ settings, updateSettings, nav }: Props) {
             <button type="button" className="action" disabled={phase === 'loading'} onClick={() => draw()}>
               Sortear<span className="hidden lg:inline"> outra</span>
             </button>
-            {ready ? (
-              <button type="button" className="action action-primary" onClick={start}>
-                Começar
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="action"
-                disabled={phase === 'loading'}
-                onClick={() => setBlocks(toBoard(stage!.pieces))}
-              >
-                Montar para mim
-              </button>
-            )}
+            <button type="button" className="action" disabled={phase === 'loading'} onClick={() => play()}>
+              Montar para mim
+            </button>
           </div>
         </>
       )}
@@ -236,8 +224,11 @@ export function Solo({ settings, updateSettings, nav }: Props) {
               resolver em {stage.minMoves} movimentos.
             </p>
             <p className="min-h-6 font-semibold lg:mt-3" aria-live="polite">
-              {activeHint &&
-                (activeHint.remaining === 1 ? 'Falta 1 movimento' : `Faltam ${activeHint.remaining} movimentos`)}
+              {activeHint
+                ? activeHint.remaining === 1
+                  ? 'Falta 1 movimento'
+                  : `Faltam ${activeHint.remaining} movimentos`
+                : startedAt === null && 'Arraste uma peça para começar.'}
             </p>
           </div>
           <div className="flex gap-2 *:flex-auto max-lg:*:px-1 lg:mt-auto lg:grid lg:grid-cols-2">
@@ -247,7 +238,7 @@ export function Solo({ settings, updateSettings, nav }: Props) {
             <button type="button" className="action" disabled={!moves} onClick={undo}>
               Desfazer
             </button>
-            <button type="button" className="action" onClick={start}>
+            <button type="button" className="action" onClick={() => play()}>
               Reiniciar
             </button>
             <button type="button" className="action" onClick={() => draw()}>
@@ -270,7 +261,7 @@ export function Solo({ settings, updateSettings, nav }: Props) {
             </p>
           </div>
           <div className="grid grid-cols-2 gap-2 lg:mt-auto">
-            <button type="button" className="action" onClick={start}>
+            <button type="button" className="action" onClick={() => play()}>
               Jogar de novo
             </button>
             <button type="button" className="action action-primary" onClick={() => draw()}>

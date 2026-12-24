@@ -34,9 +34,9 @@ export function Duel({ settings, updateSettings, nav, initialCode }: Props) {
     return (
       <Lobby duel={duel} settings={settings} updateSettings={updateSettings} nav={nav} initialCode={initialCode} />
     )
-  // Uma nova chave zera tabuleiro e relógio quando a fase aparece e a cada rodada.
-  const started = duel.pieces !== null
-  return <Match key={`${room.code}-${room.round}-${started}`} duel={duel} room={room} theme={settings.theme} nav={nav} />
+  // Uma nova chave zera o tabuleiro a cada fase. Começar não pode trocá-la: há uma peça na mão.
+  const shown = duel.pieces !== null
+  return <Match key={`${room.code}-${room.round}-${room.level}-${shown}`} duel={duel} room={room} theme={settings.theme} nav={nav} />
 }
 
 function Lobby({ duel, settings, updateSettings, nav, initialCode }: Props & { duel: DuelApi }) {
@@ -130,7 +130,7 @@ function Match({ duel, room, theme, nav }: { duel: DuelApi; room: RoomView; them
   const { status } = room.players[room.you]!
   const opponent = room.players[1 - room.you]
   const playing = status === 'playing' && !room.finished && duel.pieces !== null
-  const seconds = useClock(room.startedAt ?? 0, playing)
+  const seconds = useClock(room.startedAt, playing)
   const result = room.finished ? room.results.at(-1)! : null
   const outcome: Outcome | null =
     result && (result.winner === null ? 'draw' : result.winner === room.you ? 'win' : 'loss')
@@ -147,7 +147,7 @@ function Match({ duel, room, theme, nav }: { duel: DuelApi; room: RoomView; them
   const next = room.rivalLeft ? undefined : duel.next
   // Quem criou a sala pode jogar antes de alguém entrar; depois disso, só com o outro presente.
   const waiting = room.rivalLeft || (!duel.connected && (opponent !== null || room.you === 1))
-  const start = duel.busy || waiting ? undefined : duel.start
+  const ready = status === 'idle' && !room.finished && !waiting && duel.pieces !== null
   const restart = () => reset(toBoard(duel.pieces!))
 
   function handleSlide(id: string, to: Point) {
@@ -175,7 +175,7 @@ function Match({ duel, room, theme, nav }: { duel: DuelApi; room: RoomView; them
       outcome
         ? [{ win: 'Vitória!', loss: 'Derrota', draw: 'Empate' }[outcome], next ? 'Aperte ○' : 'Fim']
         : status === 'idle'
-          ? [`Rodada ${room.round}`, waiting ? 'Aguarde' : 'Aperte ○']
+          ? [`Rodada ${room.round}`, waiting ? 'Aguarde' : ready ? 'Arraste' : 'Sorteando…']
           : status === 'playing'
             ? ['Voltando', 'Aguarde']
             : [room.yourRun?.ms === null ? 'Desistiu' : 'Terminou!', 'Aguarde']
@@ -201,16 +201,17 @@ function Match({ duel, room, theme, nav }: { duel: DuelApi; room: RoomView; them
         cancel: { label: 'Voltar as peças ao início', run: playing ? restart : undefined },
         confirm: room.finished
           ? { label: 'Próxima rodada', run: next }
-          : { label: 'Começar', run: status === 'idle' ? start : undefined },
+          : { label: 'Próxima rodada' },
       }}
       board={{
         blocks,
-        mode: playing ? 'play' : 'locked',
+        mode: playing || ready ? 'play' : 'locked',
         theme,
         tray: null,
         hint: null,
         onPlace: ignore,
         onRotate: ignore,
+        onDrag: ready ? duel.start : undefined,
         onSlide: handleSlide,
       }}
     >
@@ -222,7 +223,7 @@ function Match({ duel, room, theme, nav }: { duel: DuelApi; room: RoomView; them
           <LevelPicker
             className="grid flex-1"
             value={room.nextLevel}
-            disabled={!room.canPick || duel.busy}
+            disabled={!room.canPick}
             onChange={duel.pickLevel}
           />
         </div>
@@ -246,12 +247,9 @@ function Match({ duel, room, theme, nav }: { duel: DuelApi; room: RoomView; them
             <strong>Rodada {room.round}.</strong>{' '}
             {waiting
               ? `${opponent?.name ?? 'Seu adversário'} não está na sala. Espere voltar para começar.`
-              : 'A fase aparece quando você começar.'}
+              : 'Arraste uma peça para começar. O relógio dispara nessa hora.'}
           </p>
           {!opponent && room.you === 0 && <Invite code={room.code} />}
-          <button type="button" className="action action-primary" disabled={!start} onClick={start}>
-            {waiting ? 'Esperando o adversário' : 'Começar'}
-          </button>
         </>
       )}
 
