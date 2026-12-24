@@ -1,17 +1,115 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import 'tailwindcss';
 
-:root {
-  --foreground-rgb: 0, 0, 0;
-  --background-start-rgb: 214, 219, 220;
-  --background-end-rgb: 255, 255, 255;
+@theme {
+  --font-sans: 'Oxanium Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-lcd: 'Pixelify Sans Variable', ui-monospace, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
+:root {
+  /* No celular tudo cabe sem rolagem: o tabuleiro ocupa o que sobra da altura
+     depois da bandeja (3/8 da largura) e das partes fixas do console e do painel. */
+  --tray-height: calc(min(100vw, 472px) * 0.375);
+  --cell: clamp(26px, min((100vw - 56px) / 4, (100dvh - 292px - var(--tray-height)) / 5), 96px);
+}
+
+@media (width >= 64rem) {
   :root {
-    --foreground-rgb: 255, 255, 255;
-    --background-start-rgb: 0, 0, 0;
-    --background-end-rgb: 0, 0, 0;
+    --cell: clamp(56px, (100dvh - 266px) / 5, 96px);
+  }
+}
+
+@layer base {
+  body {
+    background: var(--page);
+    color: var(--page-ink);
+    transition: background 0.3s;
+  }
+
+  button:not(:disabled),
+  input[type='color'] {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 3px solid currentColor;
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .shell {
+    background: linear-gradient(170deg, color-mix(in oklab, var(--shell), white 35%), var(--shell) 45%);
+    color: var(--shell-ink);
+    box-shadow:
+      inset 0 2px 2px rgb(255 255 255 / 0.5),
+      inset 0 -5px 8px rgb(0 0 0 / 0.12),
+      0 24px 40px -18px rgb(0 0 0 / 0.45);
+  }
+
+  .well {
+    background: var(--well);
+    box-shadow:
+      inset 0 3px 8px rgb(0 0 0 / 0.45),
+      0 1px 0 rgb(255 255 255 / 0.4);
+  }
+
+  .keycap {
+    border-radius: calc(var(--cell) * 0.2);
+    background: radial-gradient(
+      110% 85% at 50% 12%,
+      color-mix(in oklab, var(--c), white 26%),
+      var(--c) 62%
+    );
+    box-shadow:
+      inset 0 calc(var(--cell) * 0.03) calc(var(--cell) * 0.03) rgb(255 255 255 / 0.45),
+      inset 0 calc(var(--cell) * -0.07) calc(var(--cell) * 0.07)
+        color-mix(in oklab, var(--c), black 32%),
+      0 2px 3px rgb(0 0 0 / 0.35);
+    transition: box-shadow 0.15s;
+  }
+
+  [data-lifted='true'] .keycap {
+    box-shadow:
+      inset 0 calc(var(--cell) * 0.03) calc(var(--cell) * 0.03) rgb(255 255 255 / 0.45),
+      inset 0 calc(var(--cell) * -0.07) calc(var(--cell) * 0.07)
+        color-mix(in oklab, var(--c), black 32%),
+      0 14px 18px rgb(0 0 0 / 0.38);
+  }
+
+  .action {
+    border-radius: 0.75rem;
+    padding: 0.55rem 0.5rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    white-space: nowrap;
+    @media (width >= 64rem) {
+      padding: 0.6rem 1rem;
+      font-size: 1rem;
+    }
+    background: color-mix(in oklab, var(--shell-ink) 10%, transparent);
+    transition: background 0.15s;
+    &:hover:not(:disabled) {
+      background: color-mix(in oklab, var(--shell-ink) 18%, transparent);
+    }
+    &:disabled {
+      opacity: 0.4;
+    }
+  }
+
+  .field {
+    border-radius: 0.75rem;
+    border: 1px solid color-mix(in oklab, var(--shell-ink) 35%, transparent);
+    padding: 0.35rem 0.75rem;
+    /* Abaixo de 16px o iOS dá zoom ao focar. */
+    font-size: 1rem;
+    font-weight: 500;
+  }
+
+  .action-primary {
+    background: var(--shell-ink);
+    color: var(--shell);
+    &:hover:not(:disabled) {
+      background: color-mix(in oklab, var(--shell-ink) 85%, var(--shell));
+    }
   }
 }

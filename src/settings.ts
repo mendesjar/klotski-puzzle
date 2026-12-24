@@ -1,0 +1,45 @@
+import { useEffect, useState } from 'react'
+import type { Difficulty } from './game/solver'
+import { THEMES, type Theme } from './theme'
+
+export interface Settings {
+  theme: Theme
+  /** Última personalização, preservada quando se volta a um tema pronto. */
+  custom: Theme | null
+  sound: boolean
+  difficulty: Difficulty
+  solved: number
+  /** Nome usado nos duelos. */
+  name: string
+}
+
+const KEY = 'klotski:settings:v1'
+const DEFAULTS: Settings = {
+  theme: THEMES[0],
+  custom: null,
+  sound: true,
+  difficulty: 'easy',
+  solved: 0,
+  name: '',
+}
+
+function load(): Settings {
+  try {
+    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }
+  } catch {
+    return DEFAULTS
+  }
+}
+
+export function useSettings() {
+  const [settings, setSettings] = useState(load)
+  useEffect(() => {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(settings))
+    } catch {
+      // Armazenamento bloqueado ou cheio: o jogo segue, só não lembra as escolhas.
+    }
+  }, [settings])
+  const update = (patch: Partial<Settings>) => setSettings((s) => ({ ...s, ...patch }))
+  return [settings, update] as const
+}

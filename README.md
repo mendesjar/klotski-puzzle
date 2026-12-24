@@ -1,50 +1,42 @@
-# React + TypeScript + Vite
+# Klotski
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Quebra-cabeça de deslizar peças, inspirado nos consoles magnéticos de Klotski. Feito com React 19, Vite 8 e Tailwind CSS 4.
 
-Currently, two official plugins are available:
+## Como se joga
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react/README.md) uses [Babel](https://babeljs.io/) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+1. O visor mostra uma fase sorteada. Arraste as peças da bandeja e monte o mesmo padrão no tabuleiro. Elas se encaixam como ímãs. Toque numa peça dupla para girá-la, ou aperte `R` com ela na mão.
+2. Com o padrão completo, aperte ○ para começar.
+3. Deslize as peças pelas duas casas livres até a peça principal cobrir a área tracejada, embaixo no centro. Com uma peça em foco, as setas do teclado também a movem.
 
-## Expanding the ESLint configuration
+Em **Personalizar** há temas prontos, e dá para mudar cores, ícones (inclusive emoji) e o texto das peças. As escolhas ficam salvas no navegador.
 
-If you are developing a production application, we recommend updating the configuration to enable type aware lint rules:
+## Duelo
 
-- Configure the top-level `parserOptions` property like this:
+Em **Duelo**, crie uma sala e mande o link. Os dois resolvem a mesma fase, cada um na sua hora, e a rodada fecha quando ambos terminam: vence o menor tempo e o placar da sala soma um ponto.
 
-```js
-export default tseslint.config({
-  languageOptions: {
-    // other options...
-    parserOptions: {
-      project: ['./tsconfig.node.json', './tsconfig.app.json'],
-      tsconfigRootDir: import.meta.dirname,
-    },
-  },
-})
-```
+- A fase só aparece ao apertar **Começar**, já montada. O relógio é do servidor: recarregar a página ou reiniciar as peças não zera o tempo.
+- Não há dicas. Desistir dá a rodada ao adversário.
+- O navegador guarda seu lugar na sala. Para testar os dois jogadores no mesmo computador, abra o segundo em uma janela anônima.
 
-- Replace `tseslint.configs.recommended` to `tseslint.configs.recommendedTypeChecked` or `tseslint.configs.strictTypeChecked`
-- Optionally add `...tseslint.configs.stylisticTypeChecked`
-- Install [eslint-plugin-react](https://github.com/jsx-eslint/eslint-plugin-react) and update the config:
+As salas ficam na memória do servidor: somem quando ele reinicia ou após 24 horas sem uso. Por isso o duelo precisa de **um** processo Node sempre ligado e não funciona em hospedagem estática ou serverless.
 
-```js
-// eslint.config.js
-import react from 'eslint-plugin-react'
+## Comandos
 
-export default tseslint.config({
-  // Set the react version
-  settings: { react: { version: '18.3' } },
-  plugins: {
-    // Add the react plugin
-    react,
-  },
-  rules: {
-    // other rules...
-    // Enable its recommended rules
-    ...react.configs.recommended.rules,
-    ...react.configs['jsx-runtime'].rules,
-  },
-})
-```
+| Comando | O que faz |
+| --- | --- |
+| `npm run dev` | Servidor de desenvolvimento, já com os duelos. Com `-- --host`, abre para a rede local |
+| `npm run build` | Checagem de tipos e build de produção |
+| `npm start` | Servidor de produção (depois do build). Porta em `PORT`, padrão 3000 |
+| `npm test` | Testes das regras, do resolvedor e das salas |
+| `npm run lint` | ESLint |
+
+## Código
+
+- `src/game/board.ts`: regras, colisão e encaixe magnético.
+- `src/game/solver.ts`: sorteio de fases (sempre com solução), mínimo de movimentos e dicas. Roda num Web Worker.
+- `server/rooms.ts`: salas, relógio, conferência da solução e placar dos duelos.
+- `src/screens/`: telas Solo e Duelo.
+- `src/theme.ts`: temas prontos. Para criar outro, acrescente um item a `THEMES`.
+- `src/ui/pixelIcons.ts`: ícones 8x8.
+
+Requer Node 22.18 ou mais novo. O TypeScript está na 6.0 porque o `typescript-eslint` ainda não aceita a 7.
