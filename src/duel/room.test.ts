@@ -1,9 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { generate } from '../game/solver'
+import { parseEmote } from './emotes'
 import {
   createCode,
   difficultyOf,
   endRun,
+  farewellOf,
+  mergeSync,
+  pickLevel,
   expireRun,
   isCode,
   nextRound,
@@ -17,15 +21,13 @@ import {
 } from './room'
 
 const newRoom = (role: Role, name: string): Room => ({
-  code: 'FABCDE', role, id: name, name, round: 1, runs: [], rival: null,
+  code: 'FABCDE', role, id: name, name, round: 1, runs: [], pick: { level: 'easy', rev: 0 }, rival: null,
 })
 const play = (room: Room, ms: number | null) =>
   endRun(startRun(room, 1000), 1000 + (ms ?? 0), ms === null ? null : 7)
 /** Entrega ao primeiro o que o segundo tem a contar, como na rede. */
-const hear = (room: Room, from: Room): Room => ({
-  ...room,
-  rival: parseSync(JSON.parse(JSON.stringify(syncOf(from)))),
-})
+const hear = (room: Room, from: Room): Room =>
+  mergeSync(room, parseSync(JSON.parse(JSON.stringify(syncOf(from))))!)
 
 let ana: Room
 let bia: Room
@@ -89,6 +91,56 @@ describe('duelo', () => {
     // Desistência não vira prazo para o outro.
     const alone = hear(startRun(newRoom('guest', 'Bia'), 0), play(newRoom('host', 'Ana'), null))
     expect(expireRun(alone, 1e9)).toBe(alone)
+  })
+
+  it('troca o nível até alguém começar, e a última troca vale para os dois', () => {
+    ana = pickLevel(ana, 'medium')
+    bia = pickLevel(hear(bia, ana), 'hard')
+    ana = hear(ana, bia)
+    expect(viewOf(ana)).toMatchObject({ level: 'hard', canPick: true })
+    bia = startRun(bia, 0)
+    ana = hear(ana, bia)
+    expect(viewOf(ana).canPick).toBe(false)
+    expect(pickLevel(ana, 'easy')).toBe(ana)
+    // Encerrada a rodada, a troca passa a valer para a próxima.
+    ana = hear(play(ana, 5000), bia)
+    bia = hear(endRun(bia, 4000, 3), ana)
+    bia = pickLevel(bia, 'easy')
+    expect(viewOf(bia)).toMatchObject({ level: 'hard', nextLevel: 'easy' })
+    expect(viewOf(nextRound(hear(hear(ana, bia), bia))).level).toBe('easy')
+  })
+
+  it('desempata trocas e inícios simultâneos a favor de quem criou a sala', () => {
+    const a = pickLevel(ana, 'medium')
+    const b = pickLevel(bia, 'hard')
+    expect(viewOf(hear(a, b)).level).toBe('medium')
+    expect(viewOf(hear(b, a)).level).toBe('medium')
+    const [startedA, startedB] = [startRun(a, 0), startRun(b, 0)]
+    expect(hear(startedA, startedB).runs).toHaveLength(1)
+    const yielded = hear(startedB, startedA)
+    expect(yielded.runs).toHaveLength(0)
+    expect(viewOf(yielded).level).toBe('medium')
+  })
+
+  it('sair no meio da rodada é derrota; antes de começar, só encerra', () => {
+    const leave = (room: Room) => parseSync(farewellOf(room, 9999))!
+    let view = viewOf(mergeSync(startRun(ana, 0), leave(startRun(hear(bia, ana), 0))))
+    expect(view).toMatchObject({ rivalLeft: true, finished: true, results: [{ winner: 0 }] })
+    view = viewOf(mergeSync(ana, leave(hear(bia, ana))))
+    expect(view).toMatchObject({ rivalLeft: true, finished: false, canPick: false, results: [] })
+  })
+
+  it('entende quem ainda está numa versão sem troca de nível', () => {
+    expect(parseSync({ id: 'x', name: 'Bia', runs: ['playing'] })).toEqual({
+      id: 'x', name: 'Bia', runs: ['playing'], levels: [],
+    })
+  })
+
+  it('manda emojis sem atrapalhar o estado, e ignora os desconhecidos', () => {
+    const message = { ...syncOf(ana), emote: 'poke' }
+    expect(parseEmote(message)).toBe('poke')
+    expect(parseSync(message)).toEqual(syncOf(ana))
+    for (const bad of [null, 'poke', {}, { emote: 'x' }, { emote: 1 }]) expect(parseEmote(bad)).toBeNull()
   })
 
   it('empata com tempos iguais ou se os dois desistirem', () => {

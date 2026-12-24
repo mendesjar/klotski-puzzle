@@ -204,7 +204,8 @@ export function Board({ blocks, mode, theme, tray, hint, onPlace, onRotate, onSl
   const hinted = hint && blocks.find((b) => b.x === hint.from.x && b.y === hint.from.y)
 
   return (
-    <div className="well mx-auto w-fit rounded-[calc(var(--cell)*0.22)] p-1.5">
+    <div onContextMenu={(e) => e.preventDefault()}
+      className="well mx-auto touch-none w-fit rounded-[calc(var(--cell)*0.22)] p-1.5">
       <div
         ref={board}
         className="relative"

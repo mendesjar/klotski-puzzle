@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Piece } from '../game/board'
 import type { Difficulty } from '../game/solver'
 import { generateStage } from '../game/solverClient'
+import { playEmote } from '../sound'
+import { EMOTE_LIFETIME, parseEmote, type Emote, type EmoteId } from './emotes'
 import { openLink } from './link'
 import {
   createCode,
@@ -9,9 +11,13 @@ import {
   difficultyOf,
   endRun,
   expireRun,
+  farewellOf,
   isCode,
+  levelOf,
+  mergeSync,
   nextRound,
   parseSync,
+  pickLevel,
   seedOf,
   startRun,
   syncOf,
@@ -19,6 +25,9 @@ import {
   type Role,
   type Room,
 } from './room'
+
+/** Emojis simultâneos na tela; além disso, os mais antigos saem. */
+const MAX_EMOTES = 4
 
 const LAST_ROOM = 'klotski:room:last'
 const roomKey = (code: string) => `klotski:room:${code}`
@@ -35,7 +44,16 @@ function storage<T>(access: (s: Storage) => T): T | null {
 function savedRoom(code: string | null): Room | null {
   const text = code && storage((s) => s.getItem(roomKey(code)))
   try {
-    return text ? (JSON.parse(text) as Room) : null
+    if (!text) return null
+    const room = JSON.parse(text) as Room
+    // Salas salvas antes da troca de nível só tinham o nível do código.
+    const level = difficultyOf(room.code)
+    return {
+      ...room,
+      pick: room.pick ?? { level, rev: 0 },
+      runs: room.runs.map((run) => ({ ...run, level: run.level ?? level })),
+      rival: room.rival && { ...room.rival, levels: room.rival.levels ?? [] },
+    }
   } catch {
     return null
   }
@@ -49,8 +67,10 @@ export const lastRoom = () => {
 const showInUrl = (code: string | null) =>
   history.replaceState(null, '', code ? `?sala=${code}` : location.pathname)
 
-const generate = (code: string, round: number) =>
-  generateStage(difficultyOf(code), seedOf(code, round))
+const generate = (code: string, round: number, level: Difficulty) =>
+  generateStage(level, seedOf(code, round))
+
+const keyOf = (code: string, round: number, level: Difficulty) => `${seedOf(code, round)}-${level}`
 
 export function useDuel(initialCode: string | null) {
   const [room, setRoom] = useState(() => savedRoom(initialCode))
@@ -58,12 +78,21 @@ export function useDuel(initialCode: string | null) {
   const [connected, setConnected] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [emotes, setEmotes] = useState<Emote[]>([])
+  const emoteCount = useRef(0)
   const latest = useRef(room)
   const link = useRef<ReturnType<typeof openLink> | null>(null)
 
+  const showEmote = useCallback((id: EmoteId, mine: boolean) => {
+    const key = emoteCount.current++
+    setEmotes((all) => [...all, { key, id, mine }].slice(-MAX_EMOTES))
+    setTimeout(() => setEmotes((all) => all.filter((e) => e.key !== key)), EMOTE_LIFETIME)
+  }, [])
+
   const code = room?.code
   const role = room?.role
-  const stageKey = room && seedOf(room.code, room.round)
+  const level = room && levelOf(room, room.round)
+  const stageKey = room && level && keyOf(room.code, room.round, level)
   const started = room !== null && room.runs.length >= room.round
 
   useEffect(() => {
@@ -85,7 +114,12 @@ export function useDuel(initialCode: string | null) {
         // O primeiro a entrar fica com a vaga; os demais são recusados.
         if (!sync || (rival && rival.id !== sync.id)) return false
         if (JSON.stringify(rival) !== JSON.stringify(sync))
-          setRoom((r) => (r?.code === code ? { ...r, rival: sync } : r))
+          setRoom((r) => (r?.code === code ? mergeSync(r, sync) : r))
+        const emote = parseEmote(data)
+        if (emote) {
+          showEmote(emote, false)
+          playEmote(emote === 'poke')
+        }
         return true
       },
       onStatus: setConnected,
@@ -102,11 +136,11 @@ export function useDuel(initialCode: string | null) {
       current.close()
       setConnected(false)
     }
-  }, [code, role])
+  }, [code, role, showEmote])
 
-  // Só as próprias partidas interessam ao outro lado.
   const runs = room?.runs
-  useEffect(() => link.current?.announce(), [runs])
+  const pick = room?.pick
+  useEffect(() => link.current?.announce(), [runs, pick])
 
   // Com o tempo do adversário conhecido, a rodada acaba quando o relógio o ultrapassa.
   const deadline = room && deadlineOf(room)
@@ -120,15 +154,15 @@ export function useDuel(initialCode: string | null) {
   // Ao voltar para uma partida em andamento, refaz a fase a partir da semente.
   const round = room?.round
   useEffect(() => {
-    if (!code || !round || !started || stage?.key === stageKey) return
+    if (!code || !round || !level || !started || stage?.key === stageKey) return
     let active = true
-    void generate(code, round).then(
-      ({ pieces }) => active && setStage({ key: seedOf(code, round), pieces }),
+    void generate(code, round, level).then(
+      ({ pieces }) => active && setStage({ key: keyOf(code, round, level), pieces }),
     )
     return () => {
       active = false
     }
-  }, [code, round, started, stage, stageKey])
+  }, [code, round, level, started, stage, stageKey])
 
   function open(next: Room) {
     showInUrl(next.code)
@@ -144,6 +178,7 @@ export function useDuel(initialCode: string | null) {
       name: name.trim(),
       round: 1,
       runs: [],
+      pick: { level: difficultyOf(newCode), rev: 0 },
       rival: null,
     })
 
@@ -154,22 +189,42 @@ export function useDuel(initialCode: string | null) {
 
   /** O relógio só dispara com a fase pronta, para o sorteio não custar tempo. */
   async function start() {
-    if (!room) return
+    if (!room || !level) return
     setBusy(true)
-    const { pieces } = await generate(room.code, room.round)
-    setStage({ key: seedOf(room.code, room.round), pieces })
-    setRoom((r) => r && startRun(r, Date.now()))
+    const { pieces } = await generate(room.code, room.round, level)
+    setStage({ key: keyOf(room.code, room.round, level), pieces })
+    // Se o outro trocou o nível durante o sorteio, não começa: o jogador vê e aperta de novo.
+    setRoom((r) => (r && levelOf(r, r.round) === level ? startRun(r, Date.now()) : r))
     setBusy(false)
+  }
+
+  function leave() {
+    if (!room) return
+    if (!room.rival?.left) link.current?.farewell(farewellOf(room, Date.now()))
+    storage((s) => {
+      s.removeItem(roomKey(room.code))
+      s.removeItem(LAST_ROOM)
+    })
+    showInUrl(null)
+    setError(null)
+    setRoom(null)
   }
 
   return {
     room: room && viewOf(room),
     pieces: started && stage?.key === stageKey ? stage!.pieces : null,
     connected,
+    emotes,
     error,
     busy,
     resume,
     start,
+    leave,
+    sendEmote(id: EmoteId) {
+      link.current?.emote(id)
+      showEmote(id, true)
+    },
+    pickLevel: (next: Difficulty) => setRoom((r) => r && pickLevel(r, next)),
     create: (name: string, difficulty: Difficulty) => enter(createCode(difficulty), 'host', name),
     join(newCode: string, name: string) {
       if (!isCode(newCode)) setError('Código inválido. Confira com quem criou a sala.')

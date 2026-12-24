@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { fits, matchesPattern, type Piece, type Point } from '../game/board'
 import type { Difficulty, Hint, Stage } from '../game/solver'
 import { findHint, generateStage } from '../game/solverClient'
@@ -9,7 +9,8 @@ import type { Block } from '../ui/Board'
 import { Pattern, RunScreen } from '../ui/Device'
 import { DifficultySelect } from '../ui/DifficultySelect'
 import { clock, countMoves, DIFFICULTIES } from '../ui/format'
-import { Layout } from '../ui/Layout'
+import { Layout, type Nav } from '../ui/Layout'
+import { LevelPicker } from '../ui/LevelPicker'
 import { TRAY_COLS, TRAY_ROWS } from '../ui/tray'
 import { useClock } from '../ui/useClock'
 
@@ -24,7 +25,7 @@ const toTray = (pieces: Piece[]): Block[] =>
 interface Props {
   settings: Settings
   updateSettings: (patch: Partial<Settings>) => void
-  nav: ReactNode
+  nav: Nav
 }
 
 export function Solo({ settings, updateSettings, nav }: Props) {
@@ -116,7 +117,7 @@ export function Solo({ settings, updateSettings, nav }: Props) {
 
   return (
     <Layout
-      nav={nav}
+      nav={nav()}
       title={
         <>
           Fase {stageNumber}
@@ -191,20 +192,12 @@ export function Solo({ settings, updateSettings, nav }: Props) {
                 : 'Arraste as peças para o tabuleiro e copie o padrão do visor. Toque numa peça dupla para girar, ou aperte R com ela na mão.'}
             </p>
           </div>
-          <div className="hidden grid-cols-3 gap-2 lg:grid" role="group" aria-label="Dificuldade">
-            {DIFFICULTIES.map(([d, name]) => (
-              <button
-                key={d}
-                type="button"
-                aria-pressed={d === difficulty}
-                disabled={phase === 'loading'}
-                onClick={() => draw(d)}
-                className={`action px-2! ${d === difficulty ? 'ring-2 ring-(--shell-ink) ring-inset' : ''}`}
-              >
-                {name}
-              </button>
-            ))}
-          </div>
+          <LevelPicker
+              className="hidden lg:grid"
+              value={difficulty}
+              disabled={phase === 'loading'}
+              onChange={draw}
+            />
           <div className="flex gap-2 *:flex-auto lg:mt-auto lg:*:flex-1">
             <DifficultySelect
                     className="lg:hidden"

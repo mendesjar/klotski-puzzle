@@ -1,4 +1,4 @@
-import type { Difficulty } from '../game/solver'
+import { RANGES, type Difficulty } from '../game/solver'
 
 /*
  * Não há servidor: cada navegador guarda a própria cópia da sala e é a única
@@ -16,16 +16,29 @@ export interface RunResult {
 
 interface Run {
   startedAt: number
+  level: Difficulty
   result: RunResult | null
 }
 
 /** Partida como o adversário a conhece. */
 export type SharedRun = RunResult | 'playing'
 
+/** Nível escolhido para as rodadas que ninguém começou. Vale a revisão maior. */
+interface Pick {
+  level: Difficulty
+  rev: number
+}
+
 export interface Sync {
   id: string
   name: string
   runs: SharedRun[]
+  /** Nível em que cada partida de `runs` foi jogada. */
+  levels: Difficulty[]
+  /** Ausente em versões antigas do jogo. */
+  pick?: Pick
+  /** Saiu da sala de vez. */
+  left?: boolean
 }
 
 export type Role = 'host' | 'guest'
@@ -39,6 +52,7 @@ export interface Room {
   round: number
   /** Uma partida por rodada, na ordem. */
   runs: Run[]
+  pick: Pick
   rival: Sync | null
 }
 
@@ -59,6 +73,12 @@ export interface RoundResult {
 export interface RoomView {
   code: string
   round: number
+  level: Difficulty
+  /** Nível da rodada que vem: a atual, se ainda não acabou, ou a seguinte. */
+  nextLevel: Difficulty
+  /** Ninguém começou a rodada que vem, então dá para trocar o nível dela. */
+  canPick: boolean
+  rivalLeft: boolean
   /** Quem criou a sala ocupa o assento 0. */
   you: number
   /** `null` enquanto o adversário não apareceu. */
@@ -74,7 +94,7 @@ export const MAX_NAME = 16
 export const CODE_LENGTH = 6
 /** Sem caracteres que se confundem ao ditar o código (0/O, 1/I). */
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
-/** A primeira letra do código diz a dificuldade da sala. */
+/** A primeira letra do código diz o nível inicial da sala. */
 const LEVELS: Record<string, Difficulty> = { F: 'easy', M: 'medium', D: 'hard' }
 
 export function createCode(difficulty: Difficulty) {
@@ -91,9 +111,15 @@ export const difficultyOf = (code: string) => LEVELS[code[0]]
 /** Mesma semente, mesma fase: os dois a geram sem precisar conversar. */
 export const seedOf = (code: string, round: number) => `${code}-${round}`
 
-export const syncOf = ({ id, name, runs }: Room): Sync => ({
+/** Nível da rodada: o de quem já a começou ou, se ninguém começou, o escolhido. */
+export const levelOf = (room: Room, round: number): Difficulty =>
+  room.runs[round - 1]?.level ?? room.rival?.levels[round - 1] ?? room.pick.level
+
+export const syncOf = ({ id, name, runs, pick }: Room): Sync => ({
   id,
   name,
+  pick,
+  levels: runs.map((run) => run.level),
   runs: runs.map((run) => run.result ?? 'playing'),
 })
 
@@ -106,13 +132,56 @@ const isSharedRun = (run: unknown): run is SharedRun => {
   return (ms === null || isAmount(ms)) && isAmount(moves)
 }
 
+const isLevel = (value: unknown): value is Difficulty =>
+  typeof value === 'string' && Object.hasOwn(RANGES, value)
+
 /** Confere o que chegou do outro navegador antes de usar. */
 export function parseSync(data: unknown): Sync | null {
   if (typeof data !== 'object' || data === null) return null
-  const { id, name, runs } = data as Partial<Sync>
+  const { id, name, runs, levels, pick, left } = data as Partial<Sync>
   if (typeof id !== 'string' || !id || typeof name !== 'string') return null
   if (!Array.isArray(runs) || !runs.every(isSharedRun)) return null
-  return { id, name: name.slice(0, MAX_NAME) || 'Adversário', runs }
+  return {
+    id,
+    name: name.slice(0, MAX_NAME) || 'Adversário',
+    runs,
+    levels: Array.isArray(levels) && levels.every(isLevel) ? levels : [],
+    ...(pick && isLevel(pick.level) && isAmount(pick.rev) && { pick: { level: pick.level, rev: pick.rev } }),
+    ...(left === true && { left }),
+  }
+}
+
+/** Incorpora o que o outro contou. Em caso de conflito, vale quem criou a sala. */
+export function mergeSync(room: Room, rival: Sync): Room {
+  const theirs = rival.pick
+  const guest = room.role === 'guest'
+  const newer =
+    theirs && (theirs.rev > room.pick.rev || (guest && theirs.rev === room.pick.rev))
+  // Os dois começaram no mesmo instante em níveis diferentes: o convidado recomeça.
+  const last = room.runs.length - 1
+  const run = room.runs[last]
+  const clash = guest && run && !run.result && rival.levels[last] && rival.levels[last] !== run.level
+  return {
+    ...room,
+    rival,
+    pick: newer ? theirs : room.pick,
+    runs: clash ? room.runs.slice(0, last) : room.runs,
+  }
+}
+
+const upcoming = (room: Room, finished: boolean) => (finished ? room.round + 1 : room.round)
+
+export function pickLevel(room: Room, level: Difficulty): Room {
+  if (!viewOf(room).canPick) return room
+  return { ...room, pick: { level, rev: room.pick.rev + 1 } }
+}
+
+/** Último recado de quem sai. Largar uma rodada em andamento é desistir dela. */
+export function farewellOf(room: Room, now: number): Sync {
+  const index = room.round - 1
+  const underway = room.runs[index] || room.rival?.runs[index]
+  const final = underway && !viewOf(room).finished ? endRun(startRun(room, now), now, null) : room
+  return { ...syncOf(final), left: true }
 }
 
 /** Fecha quando os dois terminam ou assim que um perde sem terminar. `undefined` = em aberto. */
@@ -145,9 +214,15 @@ export function viewOf(room: Room): RoomView {
     status: !run ? 'idle' : run === 'playing' ? 'playing' : 'done',
   })
   const current = room.round - 1
+  const finished = results.length === room.round
+  const next = upcoming(room, finished)
   return {
     code: room.code,
     round: room.round,
+    level: levelOf(room, room.round),
+    nextLevel: levelOf(room, next),
+    canPick: !room.runs[next - 1] && !theirs[next - 1] && !room.rival?.left,
+    rivalLeft: room.rival?.left ?? false,
     you,
     players: seated<PlayerView | null>(
       player(you, room.name, mine[current]),
@@ -155,14 +230,15 @@ export function viewOf(room: Room): RoomView {
     ),
     startedAt: room.runs[current]?.startedAt ?? null,
     yourRun: room.runs[current]?.result ?? null,
-    finished: results.length === room.round,
+    finished,
     results,
   }
 }
 
 export function startRun(room: Room, now: number): Room {
   if (room.runs.length >= room.round) return room
-  return { ...room, runs: [...room.runs, { startedAt: now, result: null }] }
+  const level = levelOf(room, room.round)
+  return { ...room, runs: [...room.runs, { startedAt: now, level, result: null }] }
 }
 
 /** Instante em que a partida atual já não pode mais ser vencida, se houver. */

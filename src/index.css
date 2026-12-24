@@ -18,11 +18,37 @@
   }
 }
 
+/* Na sala de duelo, a barra de emojis ocupa uma coluna ao lado do console. */
+@media (width < 64rem) {
+  .with-rail {
+    --cell: clamp(
+      26px,
+      min((100vw - 104px) / 4, (100dvh - 302px - var(--tray-height)) / 5),
+      96px
+    );
+  }
+}
+
 @layer base {
   body {
     background: var(--page);
     color: var(--page-ink);
     transition: background 0.3s;
+  }
+
+  /* É um jogo: segurar o dedo não pode selecionar texto, abrir menu nem puxar a página. */
+  html {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    overscroll-behavior: none;
+  }
+
+  input {
+    -webkit-user-select: text;
+    user-select: text;
   }
 
   button:not(:disabled),

@@ -1,4 +1,5 @@
 import type { DataConnection, Peer } from 'peerjs'
+import type { EmoteId } from './emotes'
 import type { Role, Sync } from './room'
 
 const TICK = 4000
@@ -28,6 +29,7 @@ export function openLink(code: string, role: Role, { outgoing, receive, onStatus
   let connection: DataConnection | null = null
   let dialedAt = 0
   let heardAt = 0
+  let lingering = false
 
   function lose() {
     connection?.close()
@@ -103,12 +105,21 @@ export function openLink(code: string, role: Role, { outgoing, receive, onStatus
   return {
     /** Conta uma mudança sem esperar o próximo pulso. */
     announce: () => void connection?.send(outgoing()),
+    /** O emoji vai de carona num estado completo, que toda versão do jogo aceita. */
+    emote: (emote: EmoteId) => void connection?.send({ ...outgoing(), emote }),
+    /** Despedida: o fechamento seguinte espera o recado chegar. */
+    farewell(message: Sync) {
+      if (!connection) return
+      void connection.send(message)
+      lingering = true
+    },
     close() {
       stopped = true
       window.removeEventListener('pagehide', leave)
       clearTimeout(first)
       clearInterval(timer)
-      peer?.destroy()
+      if (lingering) setTimeout(() => peer?.destroy(), 1000)
+      else peer?.destroy()
     },
   }
 }

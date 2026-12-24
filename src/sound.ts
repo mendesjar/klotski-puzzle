@@ -29,3 +29,23 @@ export function playWin() {
   if (!enabled) return
   ;[523, 659, 784, 1047].forEach((note, i) => tone(note, i * 0.09, 0.22, 0.08, 'square'))
 }
+
+export function playLoss() {
+  navigator.vibrate?.(120)
+  if (!enabled) return
+  ;[392, 330, 262].forEach((note, i) => tone(note, i * 0.16, 0.26, 0.07, 'square'))
+}
+
+export function playDraw() {
+  navigator.vibrate?.([30, 60, 30])
+  if (!enabled) return
+  ;[440, 440].forEach((note, i) => tone(note, i * 0.18, 0.16, 0.07, 'square'))
+}
+
+/** Chegou uma provocação. */
+export function playEmote(strong: boolean) {
+  navigator.vibrate?.(strong ? [70, 50, 70, 50, 70] : 30)
+  if (!enabled) return
+  tone(660, 0, 0.09, 0.09, 'triangle')
+  tone(strong ? 440 : 990, 0.09, 0.14, 0.09, 'triangle')
+}

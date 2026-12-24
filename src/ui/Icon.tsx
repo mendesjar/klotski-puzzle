@@ -1,9 +1,9 @@
 import type { IconSpec } from '../theme'
-import { PIXEL_ICONS } from './pixelIcons'
+import { INTERFACE_ICONS, PIXEL_ICONS } from './pixelIcons'
 
 /** Preenche a largura do elemento pai e herda a cor do texto. */
 export function Icon({ spec }: { spec: IconSpec }) {
-  const pixels = PIXEL_ICONS[spec]
+  const pixels = PIXEL_ICONS[spec] ?? INTERFACE_ICONS[spec]
   return (
     <svg viewBox="0 0 8 8" className="block size-full" aria-hidden shapeRendering="crispEdges">
       {pixels ? (

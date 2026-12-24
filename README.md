@@ -17,7 +17,9 @@ Em **Duelo**, crie uma sala e mande o link. Os dois resolvem a mesma fase, cada 
 - A fase só aparece ao apertar **Começar**, já montada. Recarregar a página ou reiniciar as peças não zera o tempo.
 - Quem criou a sala pode jogar antes de o convidado entrar. Depois disso, só dá para começar com o adversário presente.
 - Não há dicas. Desistir encerra a rodada na hora, com vitória do adversário.
-- A dificuldade é escolhida ao criar a sala e vale para todas as rodadas.
+- O nível pode ser trocado por qualquer um dos dois até alguém começar a rodada. A troca aparece para ambos.
+- Os emojis na lateral direita aparecem animados na tela do adversário, com som e vibração.
+- **Sair** encerra o duelo para os dois. Sair no meio de uma rodada conta como desistência.
 - O navegador guarda a sala. Para testar os dois jogadores no mesmo computador, abra o segundo em uma janela anônima.
 
 Não há servidor próprio: os navegadores se conectam direto (WebRTC), e o servidor público do [PeerJS](https://peerjs.com) só os apresenta. A fase sai do código da sala, e os tempos são trocados quando os dois estão com a sala aberta. Cada navegador mede o próprio tempo, então é um duelo entre amigos, sem proteção contra trapaça.
@@ -45,3 +47,7 @@ O build é estático: qualquer hospedagem de arquivos serve. Na Vercel, basta im
 - `src/ui/pixelIcons.ts`: ícones 8x8.
 
 O TypeScript está na 6.0 porque o `typescript-eslint` ainda não aceita a 7.
+
+## Créditos
+
+Emojis animados: [Noto Animated Emoji](https://googlefonts.github.io/noto-emoji-animation/), do Google, sob licença [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
