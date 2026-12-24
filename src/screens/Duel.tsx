@@ -175,7 +175,7 @@ function bumpScreen({ count, waiting, match }: BumpState) {
 
 function bumpHelp({ count, trouble, sensor, waiting, miss }: BumpState) {
   if (count === null)
-    return trouble ? 'A conexão está ocupada. Tentando de novo; se demorar, use o código da sala.' : 'Conectando…'
+    return trouble ? 'O servidor de duelos não respondeu. Tentando de novo…' : 'Conectando…'
   if (waiting) return 'Batida sentida. Procurando o outro aparelho…'
   if (count < 2) return 'Abra esta mesma tela no outro aparelho.'
   if (miss === 'alone') return 'Só um aparelho sentiu. Tentem de novo, um pouco mais forte.'

@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Challenge } from '../game/challenge'
 import { playBump, playFound, playNearby } from '../sound'
 import { allowMotion, watchBumps } from './bumpSensor'
-import { openMeeting, type Match, type Miss } from './meeting'
+import type { Match, Miss } from './matcher'
+import { openMeeting } from './meeting'
 
 export interface BumpState {
   /** Aparelhos procurando, contando este; `null` enquanto conecta. */
@@ -51,8 +52,10 @@ export function useBump() {
 
     const meeting = openMeeting(level, {
       onCount(next, trouble) {
+        // O aviso da última batida só vale enquanto o grupo é o mesmo.
+        const changed = next !== count
         count = next
-        patch(next === null ? { count, trouble, waiting: false, miss: null } : { count, trouble })
+        patch({ count, trouble, ...(changed && { miss: null }), ...(next === null && { waiting: false }) })
       },
       onVerdict(verdict) {
         if (closed) return

@@ -5,7 +5,7 @@ import { generateStage } from '../game/solverClient'
 import { playEmote } from '../sound'
 import { EMOTE_LIFETIME, parseEmote, type Emote, type EmoteId } from './emotes'
 import { openLink } from './link'
-import type { Match } from './meeting'
+import type { Match } from './matcher'
 import {
   createCode,
   deadlineOf,

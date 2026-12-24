@@ -1,7 +1,7 @@
 import { isChallenge, type Challenge } from '../game/challenge'
 
 /*
- * Não há servidor: cada navegador guarda a própria cópia da sala e é a única
+ * O servidor só repassa recados: cada navegador guarda a própria cópia da sala e é a única
  * autoridade sobre as próprias partidas. Ao se encontrarem, os dois só trocam
  * essas partidas, então não há conflito possível e a ordem não importa.
  */

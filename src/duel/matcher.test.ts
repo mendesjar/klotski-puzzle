@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createMatcher, HIT_WINDOW } from './meeting'
+import { createMatcher, HIT_WINDOW } from './matcher'
 import { challengeIn } from './room'
 
 beforeEach(() => void vi.useFakeTimers())

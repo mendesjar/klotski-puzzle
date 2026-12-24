@@ -27,7 +27,7 @@ Em **Duelo**, crie uma sala e mande o link. Os dois resolvem a mesma fase, cada 
 - **Sair** encerra o duelo para os dois. Sair no meio de uma rodada conta como desistência.
 - O navegador guarda a sala. Para testar os dois jogadores no mesmo computador, abra o segundo em uma janela anônima.
 
-Não há servidor próprio: os navegadores se conectam direto (WebRTC), e o servidor público do [PeerJS](https://peerjs.com) só os apresenta. A fase sai do código da sala, e os tempos são trocados quando os dois estão com a sala aberta. Cada navegador mede o próprio tempo, então é um duelo entre amigos, sem proteção contra trapaça.
+Os navegadores conversam por um servidor pequeno na Cloudflare (pasta `server/`), que só repassa os recados e junta quem bate os aparelhos; ele não guarda nada. Por isso o duelo funciona em qualquer rede, inclusive no 4G. A fase sai do código da sala, e os tempos são trocados quando os dois estão com a sala aberta. Cada navegador mede o próprio tempo, então é um duelo entre amigos, sem proteção contra trapaça.
 
 ## Sem internet
 
@@ -37,11 +37,23 @@ Depois da primeira visita com internet, o site abre e o modo solo funciona offli
 
 O build é estático: qualquer hospedagem de arquivos serve. Na Vercel, basta importar o repositório; ela reconhece o Vite sozinha.
 
+O servidor de duelos vai para a Cloudflare, onde o plano gratuito basta:
+
+```
+cd server
+npm install
+npx wrangler login
+npm run deploy
+```
+
+O endereço que aparece no fim vai na variável de ambiente `VITE_DUEL_SERVER` da hospedagem do site (na Vercel, em Settings → Environment Variables), trocando `https` por `wss`. Se o site mudar de domínio, inclua o novo em `ORIGINS`, no `server/worker.ts`. Mudanças em `server/` não sobem com o site: é preciso rodar `npm run deploy` de novo.
+
 ## Comandos
 
 | Comando | O que faz |
 | --- | --- |
 | `npm run dev` | Servidor de desenvolvimento |
+| `npm run dev` em `server/` | Servidor de duelos local, necessário para testar o duelo |
 | `npm run build` | Checagem de tipos e build de produção |
 | `npm test` | Testes das regras, do resolvedor e do duelo |
 | `npm run lint` | ESLint |
@@ -50,7 +62,8 @@ O build é estático: qualquer hospedagem de arquivos serve. Na Vercel, basta im
 
 - `src/game/board.ts`: regras, colisão e encaixe magnético.
 - `src/game/solver.ts`: sorteio de fases (sempre com solução), mínimo de movimentos e dicas. Roda num Web Worker.
-- `src/duel/room.ts`: rodadas, tempos e placar do duelo. `link.ts` cuida da conexão, e `meeting.ts` junta quem encosta os aparelhos.
+- `src/duel/room.ts`: rodadas, tempos e placar do duelo. `socket.ts` mantém a conexão com o servidor, `link.ts` troca o estado da sala, e `meeting.ts` cuida de quem encosta os aparelhos.
+- `server/worker.ts`: servidor de duelos.
 - `src/screens/`: telas Solo e Duelo.
 - `src/theme.ts`: temas prontos. Para criar outro, acrescente um item a `THEMES`.
 - `src/ui/pixelIcons.ts`: ícones 8x8.
